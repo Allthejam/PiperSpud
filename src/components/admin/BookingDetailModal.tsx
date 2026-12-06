@@ -122,6 +122,7 @@ export const BookingDetailModal: React.FC<BookingDetailModalProps> = ({
   const [notifyClientOnDecline, setNotifyClientOnDecline] = useState(true);
 
   const [isApproveModalOpen, setIsApproveModalOpen] = useState(false);
+  const [approvalPriceVerified, setApprovalPriceVerified] = useState(false);
   const [approvalNote, setApprovalNote] = useState('');
   const [isOutlookModalOpen, setIsOutlookModalOpen] = useState(false);
 
@@ -366,6 +367,25 @@ export const BookingDetailModal: React.FC<BookingDetailModalProps> = ({
     await rejectBooking(booking.id, declineReason.trim() || 'Date unavailable in diary', notifyClientOnDecline);
     setIsDeclineModalOpen(false);
   };
+
+  const getSpecialHolidayLabel = (dateStr?: string): string | null => {
+    if (!dateStr) return null;
+    const match = dateStr.match(/\d{4}-(\d{2}-\d{2})/);
+    const mmdd = match ? match[1] : '';
+    const holidays: Record<string, string> = {
+      '12-24': 'Christmas Eve',
+      '12-25': 'Christmas Day',
+      '12-26': 'Boxing Day',
+      '12-31': "Hogmanay / New Year's Eve",
+      '01-01': "New Year's Day",
+      '01-02': '2nd January (Scottish Bank Holiday)',
+      '01-25': 'Burns Night',
+      '11-30': "St Andrew's Day",
+    };
+    return holidays[mmdd] || null;
+  };
+
+  const specialHolidayLabel = getSpecialHolidayLabel(booking.date);
 
   const isPending = booking.status === 'pending';
   const isApproved = booking.status === 'approved';
@@ -1343,7 +1363,10 @@ export const BookingDetailModal: React.FC<BookingDetailModalProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setIsApproveModalOpen(true)}
+                  onClick={() => {
+                    setApprovalPriceVerified(false);
+                    setIsApproveModalOpen(true);
+                  }}
                   className="px-5 py-2.5 rounded-xl bg-gold-gradient text-tartan-dark font-extrabold text-xs uppercase tracking-wider shadow-lg hover:brightness-110 flex items-center gap-1.5 transition"
                 >
                   <CheckCircle2 className="w-4 h-4 text-tartan-dark" />
@@ -1479,19 +1502,81 @@ export const BookingDetailModal: React.FC<BookingDetailModalProps> = ({
 
       </div>
 
-      {/* Approve Confirmation Dialog */}
+      {/* Approve Confirmation Dialog with Price & Festive Holiday Safeguard */}
       {isApproveModalOpen && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-tartan-card border border-tartan-gold rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4">
-            <div className="w-12 h-12 rounded-2xl bg-gold-gradient/20 text-tartan-gold flex items-center justify-center border border-tartan-gold/40">
-              <CheckCircle2 className="w-6 h-6" />
+        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in overflow-y-auto">
+          <div className="bg-tartan-card border-2 border-tartan-gold rounded-3xl p-6 max-w-lg w-full shadow-2xl space-y-4 my-auto">
+            <div className="flex items-start gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-gold-gradient/20 text-tartan-gold flex items-center justify-center border border-tartan-gold/40 shrink-0">
+                <CheckCircle2 className="w-6 h-6" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-lg font-bold text-white font-serif">Double-Check Before Approving</h3>
+                <p className="text-xs text-gray-300 leading-relaxed">
+                  Sending official Brevo invoice to <strong className="text-white">{booking.clientEmail}</strong> for <strong className="text-tartan-gold">{booking.date}</strong> ({booking.timeSlot}).
+                </p>
+              </div>
             </div>
 
-            <div className="space-y-1">
-              <h3 className="text-lg font-bold text-white font-serif">Approve Booking Request?</h3>
-              <p className="text-xs text-gray-300 leading-relaxed">
-                Approving this request will automatically generate and send an official Brevo invoice email to <strong className="text-white">{booking.clientEmail}</strong> with the <strong className="text-tartan-gold">£{depositAmountInput}.00 PayPal deposit link</strong>.
-              </p>
+            {/* Festive / Special Holiday Date Safeguard Banner */}
+            {specialHolidayLabel && (
+              <div className="p-3.5 rounded-2xl bg-red-950/70 border-2 border-red-500/70 text-red-100 space-y-1 animate-pulse">
+                <p className="text-xs font-extrabold uppercase tracking-wider text-red-300 flex items-center gap-1.5">
+                  <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+                  <span>⚠️ Special Holiday Date: {specialHolidayLabel}!</span>
+                </p>
+                <p className="text-[11px] text-red-200 leading-relaxed">
+                  Please make sure you have entered your bespoke <strong>{specialHolidayLabel}</strong> holiday rate and deposit below — not the standard weekday price!
+                </p>
+              </div>
+            )}
+
+            {/* Live Editable Fee & Deposit Double-Check Box */}
+            <div className="bg-tartan-dark/90 rounded-2xl p-4 border border-tartan-gold/40 space-y-3">
+              <div className="flex items-center justify-between text-xs border-b border-tartan-border/70 pb-2">
+                <span className="text-gray-400 font-semibold">Event &amp; Venue:</span>
+                <span className="text-white font-bold text-right">{booking.eventType} • {booking.venueName}</span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-tartan-gold mb-1">
+                    Base Package Fee (£):
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={5}
+                    value={basePriceInput}
+                    onChange={(e) => setBasePriceInput(Number(e.target.value) || 0)}
+                    className="w-full bg-tartan-navy border border-tartan-border focus:border-tartan-gold rounded-xl px-3 py-2 text-white font-extrabold text-sm focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-tartan-gold mb-1">
+                    Deposit Due Now (£):
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={5}
+                    value={depositAmountInput}
+                    onChange={(e) => setDepositAmountInput(Number(e.target.value) || 0)}
+                    className="w-full bg-tartan-navy border border-tartan-border focus:border-tartan-gold rounded-xl px-3 py-2 text-white font-extrabold text-sm focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between pt-2 border-t border-tartan-border/70">
+                <div>
+                  <span className="text-[10px] uppercase tracking-wider text-gray-400 block">Final Total Fee (incl. surcharges/discounts)</span>
+                  <span className="text-xl font-extrabold text-white">£{calculatedTotal}.00</span>
+                </div>
+                <div className="text-right">
+                  <span className="text-[10px] uppercase tracking-wider text-gray-400 block">Remaining Balance</span>
+                  <span className="text-base font-bold text-emerald-400">£{Math.max(0, calculatedTotal - depositAmountInput)}.00</span>
+                </div>
+              </div>
             </div>
 
             <div>
@@ -1507,7 +1592,20 @@ export const BookingDetailModal: React.FC<BookingDetailModalProps> = ({
               />
             </div>
 
-            <div className="flex items-center gap-3 pt-2">
+            {/* Mandatory Double-Check Confirmation Checkbox */}
+            <label className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-950/35 border border-amber-500/40 cursor-pointer hover:border-tartan-gold transition">
+              <input
+                type="checkbox"
+                checked={approvalPriceVerified}
+                onChange={(e) => setApprovalPriceVerified(e.target.checked)}
+                className="mt-0.5 rounded border-amber-500 text-tartan-gold focus:ring-tartan-gold"
+              />
+              <span className="text-xs text-amber-100 leading-relaxed">
+                I have double-checked that the date (<strong>{booking.date}</strong>), Total Fee (<strong>£{calculatedTotal}.00</strong>), and Deposit (<strong>£{depositAmountInput}.00</strong>) are correct.
+              </span>
+            </label>
+
+            <div className="flex items-center gap-3 pt-1">
               <button
                 type="button"
                 onClick={() => setIsApproveModalOpen(false)}
@@ -1517,10 +1615,11 @@ export const BookingDetailModal: React.FC<BookingDetailModalProps> = ({
               </button>
               <button
                 type="button"
+                disabled={!approvalPriceVerified}
                 onClick={handleConfirmApproval}
-                className="flex-1 py-2.5 bg-gold-gradient text-tartan-dark font-extrabold text-xs uppercase tracking-wider rounded-xl shadow hover:brightness-110"
+                className="flex-1 py-2.5 bg-gold-gradient text-tartan-dark font-extrabold text-xs uppercase tracking-wider rounded-xl shadow hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed transition"
               >
-                Confirm & Dispatch
+                Confirm &amp; Send Invoice
               </button>
             </div>
           </div>
