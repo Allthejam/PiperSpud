@@ -24,6 +24,7 @@ import {
   AdminUserRecord,
   UserRecord,
   UserPermissions,
+  AdminDeviceSession,
   FaqItem,
   GalleryItem,
   PricingConfig,
@@ -114,6 +115,9 @@ interface AppContextType {
   sendPasswordReset: (email: string) => Promise<{ success: boolean; error?: string }>;
   loginAdmin: (pass: string) => Promise<boolean>;
   logoutAdmin: () => Promise<void>;
+  currentDeviceId: string;
+  revokeDeviceSession: (userId: string, deviceId: string) => Promise<void>;
+  revokeAllOtherDevices: () => Promise<number>;
 
   // Services Management
   services: ServicePackage[];
@@ -408,6 +412,63 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Require live Firebase Authentication (Google or Email/Password) — no shared passcode bypass
   const isAdminLoggedIn = !!firebaseUser;
+
+  // Unique per-browser Device ID for Active Device Tracking & Remote Sign-Out
+  const [currentDeviceId, setCurrentDeviceId] = useState<string>('');
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const storageKey = `${LOCAL_STORAGE_PREFIX}device_id`;
+      let devId = localStorage.getItem(storageKey);
+      if (!devId) {
+        devId = `dev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+        localStorage.setItem(storageKey, devId);
+      }
+      setCurrentDeviceId(devId);
+    } catch (e) {}
+  }, []);
+
+  const parseClientDeviceInfo = useCallback(() => {
+    if (typeof navigator === 'undefined') {
+      return { deviceLabel: 'Unknown Device', deviceType: 'desktop' as const, browser: 'Browser', os: 'Unknown OS' };
+    }
+    const ua = navigator.userAgent || '';
+    let os = 'Unknown OS';
+    let deviceType: 'mobile' | 'tablet' | 'desktop' = 'desktop';
+
+    if (/iPhone/i.test(ua)) {
+      os = 'iPhone (iOS)';
+      deviceType = 'mobile';
+    } else if (/iPad/i.test(ua)) {
+      os = 'iPad (iPadOS)';
+      deviceType = 'tablet';
+    } else if (/Android/i.test(ua)) {
+      os = /Mobile/i.test(ua) ? 'Android Phone' : 'Android Tablet';
+      deviceType = /Mobile/i.test(ua) ? 'mobile' : 'tablet';
+    } else if (/Windows/i.test(ua)) {
+      os = 'Windows PC';
+      deviceType = 'desktop';
+    } else if (/Macintosh|Mac OS X/i.test(ua)) {
+      os = 'Mac';
+      deviceType = 'desktop';
+    } else if (/Linux/i.test(ua)) {
+      os = 'Linux';
+      deviceType = 'desktop';
+    }
+
+    let browser = 'Browser';
+    if (/Edg\//i.test(ua)) browser = 'Edge';
+    else if (/Chrome\//i.test(ua) && !/Edg\//i.test(ua)) browser = 'Chrome';
+    else if (/Safari\//i.test(ua) && !/Chrome\//i.test(ua)) browser = 'Safari';
+    else if (/Firefox\//i.test(ua)) browser = 'Firefox';
+
+    return {
+      deviceLabel: `${os} • ${browser}`,
+      deviceType,
+      browser,
+      os,
+    };
+  }, []);
 
   // Users & Admin Security state (Synced with Firestore 'users' collection)
   const [users, setUsers] = useState<UserRecord[]>(initialUsers);
@@ -2857,6 +2918,188 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return false;
   };
 
+  const revokeDeviceSession = async (userId: string, deviceId: string) => {
+    const targetUser = (users || []).find((u) => u && u.id === userId);
+    if (!targetUser) return;
+
+    const updatedActiveDevices = (targetUser.activeDevices || []).filter(
+      (d) => d && d.deviceId !== deviceId
+    );
+    const existingRevoked = Array.isArray(targetUser.revokedDeviceIds) ? targetUser.revokedDeviceIds : [];
+    const updatedRevoked = Array.from(new Set([...existingRevoked, deviceId])).slice(-25);
+
+    setUsers((prev) =>
+      prev.map((u) =>
+        u.id === userId
+          ? { ...u, activeDevices: updatedActiveDevices, revokedDeviceIds: updatedRevoked }
+          : u
+      )
+    );
+
+    if (db) {
+      await setDoc(
+        doc(db, 'users', userId),
+        {
+          activeDevices: updatedActiveDevices,
+          revokedDeviceIds: updatedRevoked,
+          ...(updatedActiveDevices.length === 0 ? { isOnline: false, status: 'offline' } : {}),
+        },
+        { merge: true }
+      ).catch((e) => console.warn('Could not revoke device session in Firestore:', e));
+    }
+
+    addNotification({
+      type: 'system',
+      title: 'Device Session Signed Out',
+      message: `Remote sign-out sent to device (${deviceId}) for ${targetUser.displayName || targetUser.email}.`,
+      actionUrl: '/admin'
+    });
+  };
+
+  const revokeAllOtherDevices = async (): Promise<number> => {
+    let revokedCount = 0;
+    const allUsers = users || [];
+
+    for (const u of allUsers) {
+      if (!u || !u.id) continue;
+      const devices = u.activeDevices || [];
+      const toRevoke = devices.filter((d) => d && d.deviceId && d.deviceId !== currentDeviceId);
+      if (toRevoke.length === 0) continue;
+
+      const remaining = devices.filter((d) => d && d.deviceId === currentDeviceId);
+      const existingRevoked = Array.isArray(u.revokedDeviceIds) ? u.revokedDeviceIds : [];
+      const updatedRevoked = Array.from(
+        new Set([...existingRevoked, ...toRevoke.map((d) => d.deviceId)])
+      ).slice(-40);
+
+      revokedCount += toRevoke.length;
+
+      setUsers((prev) =>
+        prev.map((item) =>
+          item.id === u.id
+            ? { ...item, activeDevices: remaining, revokedDeviceIds: updatedRevoked }
+            : item
+        )
+      );
+
+      if (db) {
+        await setDoc(
+          doc(db, 'users', u.id),
+          {
+            activeDevices: remaining,
+            revokedDeviceIds: updatedRevoked,
+            ...(remaining.length === 0 ? { isOnline: false, status: 'offline' } : {}),
+          },
+          { merge: true }
+        ).catch((e) => console.warn('Could not revoke devices for user:', u.id, e));
+      }
+    }
+
+    if (revokedCount > 0) {
+      addNotification({
+        type: 'system',
+        title: 'All Other Devices Signed Out',
+        message: `Remotely signed out ${revokedCount} other active device session(s).`,
+        actionUrl: '/admin'
+      });
+    }
+
+    return revokedCount;
+  };
+
+  // Register & heartbeat current device session in Firestore + auto-logout if remotely revoked
+  useEffect(() => {
+    if (!firebaseUser?.email || !currentDeviceId || !db) return;
+
+    const cleanEmail = firebaseUser.email.toLowerCase().trim();
+    const matchedUser = (usersRef.current || []).find(
+      (u) => u && u.email && u.email.toLowerCase().trim() === cleanEmail
+    );
+
+    // If this device was remotely revoked by an admin, sign out immediately!
+    if (matchedUser?.revokedDeviceIds?.includes(currentDeviceId)) {
+      if (auth) {
+        signOut(auth).catch(() => {});
+      }
+      setFirebaseUser(null);
+      setIsLegacyAdminLoggedIn(false);
+      setIsVisualEditMode(false);
+      return;
+    }
+
+    const targetId = matchedUser?.id || `user_${cleanEmail.replace(/[^a-zA-Z0-9]/g, '_')}`;
+    const deviceInfo = parseClientDeviceInfo();
+
+    const registerDeviceHeartbeat = async () => {
+      if (!db || !firebaseUser?.email) return;
+      const latestUser = (usersRef.current || []).find((u) => u && u.id === targetId);
+      if (latestUser?.revokedDeviceIds?.includes(currentDeviceId)) return;
+
+      const nowIso = new Date().toISOString();
+      const existingDevices = latestUser?.activeDevices || [];
+      const existingEntry = existingDevices.find((d) => d && d.deviceId === currentDeviceId);
+
+      const updatedEntry: AdminDeviceSession = {
+        deviceId: currentDeviceId,
+        deviceLabel: deviceInfo.deviceLabel,
+        deviceType: deviceInfo.deviceType,
+        browser: deviceInfo.browser,
+        os: deviceInfo.os,
+        userEmail: cleanEmail,
+        userName: firebaseUser.displayName || latestUser?.displayName || latestUser?.name || cleanEmail,
+        signedInAt: existingEntry?.signedInAt || nowIso,
+        lastActiveAt: nowIso,
+      };
+
+      const nextDevices = [
+        updatedEntry,
+        ...existingDevices.filter((d) => d && d.deviceId !== currentDeviceId),
+      ].slice(0, 15);
+
+      try {
+        await setDoc(
+          doc(db, 'users', targetId),
+          {
+            activeDevices: nextDevices,
+            lastActive: nowIso,
+          },
+          { merge: true }
+        );
+      } catch (e) {
+        console.warn('Device session heartbeat warning:', e);
+      }
+    };
+
+    registerDeviceHeartbeat();
+    const interval = window.setInterval(registerDeviceHeartbeat, 3 * 60 * 1000);
+    return () => window.clearInterval(interval);
+  }, [firebaseUser?.email, currentDeviceId, parseClientDeviceInfo]);
+
+  // Real-time watcher: kick out immediately if currentDeviceId appears in revokedDeviceIds
+  useEffect(() => {
+    if (!firebaseUser?.email || !currentDeviceId) return;
+    const cleanEmail = firebaseUser.email.toLowerCase().trim();
+    const matchedUser = (users || []).find(
+      (u) => u && u.email && u.email.toLowerCase().trim() === cleanEmail
+    );
+    if (matchedUser?.revokedDeviceIds?.includes(currentDeviceId)) {
+      if (auth) {
+        signOut(auth).catch(() => {});
+      }
+      setFirebaseUser(null);
+      setIsLegacyAdminLoggedIn(false);
+      setIsVisualEditMode(false);
+      if (typeof window !== 'undefined') {
+        try {
+          const freshDevId = `dev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+          localStorage.setItem(`${LOCAL_STORAGE_PREFIX}device_id`, freshDevId);
+          setCurrentDeviceId(freshDevId);
+        } catch (e) {}
+        alert('This device was remotely signed out from Admin Team & Security.');
+      }
+    }
+  }, [users, firebaseUser?.email, currentDeviceId]);
+
   const logoutAdmin = async () => {
     try {
       const cleanEmail = firebaseUser?.email ? firebaseUser.email.toLowerCase().trim() : '';
@@ -2865,10 +3108,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       if (targetId && db) {
         try {
+          const remainingDevices = (existingUser?.activeDevices || []).filter(
+            (d) => d && d.deviceId !== currentDeviceId
+          );
           await setDoc(doc(db, 'users', targetId), {
-            isOnline: false,
-            status: 'offline',
-            lastActive: new Date().toISOString()
+            isOnline: remainingDevices.length > 0,
+            status: remainingDevices.length > 0 ? 'online' : 'offline',
+            lastActive: new Date().toISOString(),
+            activeDevices: remainingDevices
           }, { merge: true });
         } catch (e) {
           console.warn('Could not set user offline in Firestore on logout:', e);
@@ -6740,6 +6987,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       sendPasswordReset,
       loginAdmin,
       logoutAdmin,
+      currentDeviceId,
+      revokeDeviceSession,
+      revokeAllOtherDevices,
       services,
       createService,
       updateService,

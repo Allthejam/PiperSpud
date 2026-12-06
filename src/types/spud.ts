@@ -466,6 +466,18 @@ export interface UserPermissions {
   modules?: ModulePermissions;
 }
 
+export interface AdminDeviceSession {
+  deviceId: string;
+  deviceLabel: string;
+  deviceType: 'mobile' | 'tablet' | 'desktop';
+  browser: string;
+  os: string;
+  userEmail: string;
+  userName: string;
+  signedInAt: string;
+  lastActiveAt: string;
+}
+
 export interface UserRecord {
   id: string;
   uid?: string;
@@ -480,6 +492,8 @@ export interface UserRecord {
   lastLogin?: string;
   avatarUrl?: string;
   permissions: UserPermissions;
+  activeDevices?: AdminDeviceSession[];
+  revokedDeviceIds?: string[];
 }
 
 export type AdminUserRecord = UserRecord;

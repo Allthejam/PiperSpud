@@ -454,10 +454,10 @@ export const ADMIN_GUIDE_SECTIONS: GuideSection[] = [
           'Whenever you open `/admin`, click "Sign in with Google" (using your piperspud@gmail.com account) or enter your email & password.',
       },
       {
-        title: 'Step 2: Authorized Admin Team & Cloud Sync',
+        title: 'Step 2: Check Active Logged-In Devices & Remote Sign-Out',
         description:
-          'You (Spud) are the Owner with full permissions. In the "Admin Team & Security" tab, you can view authorized administrators and adjust which modules each helper can view or edit.',
-        tip: 'Your database is backed by Google Firebase with real-time cloud backup, ensuring your diary and client records are safe.',
+          'In the "Admin Team & Security" tab, the "Active Logged-In Devices & Remote Sign-Out" panel shows every phone, tablet, or computer currently signed into the Back Office. If you ever leave your phone or laptop somewhere, click "Sign Out" on that device — or click "Sign Out All Other Devices" to kick out every other session immediately.',
+        tip: 'Your database is backed by Google Firebase with real-time cloud backup, and shared Quick Passcodes are disabled so every login is tied to an individual account.',
       },
     ],
     faq: [

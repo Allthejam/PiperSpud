@@ -31,7 +31,12 @@ import {
   Eye,
   SlidersHorizontal,
   Code2,
-  Crown
+  Crown,
+  Smartphone,
+  Tablet,
+  Monitor,
+  LogOut,
+  ExternalLink
 } from 'lucide-react';
 import { UserRecord, UserPermissions, UserRole, ModuleAccessLevel, ModulePermissions } from '@/types/spud';
 import { ALL_ADMIN_MODULES, defaultPermissions } from '@/lib/initialData';
@@ -50,8 +55,52 @@ export const AdminSecurityControl: React.FC = () => {
     spudProfileAvatar,
     updateSpudProfileAvatar,
     isOwnerOrDev,
-    currentUserRole
+    currentUserRole,
+    currentDeviceId,
+    revokeDeviceSession,
+    revokeAllOtherDevices
   } = useApp();
+
+  const [isRevokingAll, setIsRevokingAll] = useState(false);
+
+  // Flatten all active device sessions across every user record
+  const allActiveDevices = useMemo(() => {
+    const list: Array<{
+      userId: string;
+      userRole: UserRole;
+      deviceId: string;
+      deviceLabel: string;
+      deviceType: 'mobile' | 'tablet' | 'desktop';
+      browser: string;
+      os: string;
+      userEmail: string;
+      userName: string;
+      signedInAt: string;
+      lastActiveAt: string;
+    }> = [];
+
+    (users || []).forEach((u) => {
+      if (!u || !Array.isArray(u.activeDevices)) return;
+      u.activeDevices.forEach((d) => {
+        if (!d || !d.deviceId) return;
+        list.push({
+          ...d,
+          userId: u.id,
+          userRole: u.role,
+          userEmail: d.userEmail || u.email,
+          userName: d.userName || u.displayName || u.name || u.email,
+        });
+      });
+    });
+
+    return list.sort((a, b) => {
+      if (a.deviceId === currentDeviceId) return -1;
+      if (b.deviceId === currentDeviceId) return 1;
+      return new Date(b.lastActiveAt || 0).getTime() - new Date(a.lastActiveAt || 0).getTime();
+    });
+  }, [users, currentDeviceId]);
+
+  const otherDevicesCount = allActiveDevices.filter((d) => d.deviceId !== currentDeviceId).length;
 
   const [newEmail, setNewEmail] = useState('');
   const [newName, setNewName] = useState('');
@@ -408,6 +457,164 @@ export const AdminSecurityControl: React.FC = () => {
           <p className="text-gray-300 font-medium">Firestore Realtime Protection</p>
           <p>Any non-whitelisted email is blocked immediately upon sign-in.</p>
         </div>
+      </div>
+
+      {/* Active Logged-In Devices & Remote Sign-Out Panel */}
+      <div className="bg-tartan-card border border-tartan-accent/40 rounded-3xl p-5 sm:p-6 shadow-xl space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-tartan-border/70">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-tartan-gold/40 text-tartan-gold flex items-center justify-center shrink-0">
+              <Smartphone className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-base font-bold text-white font-serif">
+                  Active Logged-In Devices &amp; Remote Sign-Out
+                </h2>
+                <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-950/90 text-emerald-300 border border-emerald-600/50">
+                  {allActiveDevices.length} Active {allActiveDevices.length === 1 ? 'Device' : 'Devices'}
+                </span>
+              </div>
+              <p className="text-xs text-gray-400 mt-0.5">
+                See every phone, tablet, or computer currently logged into the Back Office. Click <strong className="text-red-300">Force Sign Out</strong> to kick out any lost or unfamiliar device immediately.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap shrink-0">
+            <a
+              href="https://myaccount.google.com/device-activity"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3.5 py-2 rounded-xl bg-tartan-navy hover:bg-slate-700 text-gray-200 text-xs font-semibold border border-tartan-border flex items-center gap-1.5 transition"
+              title="Inspect all devices signed into Google Account"
+            >
+              <ExternalLink className="w-3.5 h-3.5 text-tartan-gold" />
+              <span>Google Devices</span>
+            </a>
+
+            <button
+              type="button"
+              disabled={otherDevicesCount === 0 || isRevokingAll}
+              onClick={async () => {
+                if (!confirm(`Remotely sign out all ${otherDevicesCount} other logged-in device(s)? They will be kicked back to the login screen immediately.`)) {
+                  return;
+                }
+                setIsRevokingAll(true);
+                try {
+                  const count = await revokeAllOtherDevices();
+                  setFeedback({
+                    type: 'success',
+                    message: `Successfully sent remote sign-out to ${count} other device(s).`,
+                  });
+                } finally {
+                  setIsRevokingAll(false);
+                }
+              }}
+              className="px-4 py-2 rounded-xl bg-red-950/90 hover:bg-red-900 text-red-200 border border-red-600/70 text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5 transition disabled:opacity-40 disabled:cursor-not-allowed shadow"
+            >
+              {isRevokingAll ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <LogOut className="w-3.5 h-3.5 text-red-400" />}
+              <span>Sign Out All Other Devices ({otherDevicesCount})</span>
+            </button>
+          </div>
+        </div>
+
+        {allActiveDevices.length === 0 ? (
+          <div className="text-center py-6 text-xs text-gray-400 bg-tartan-dark/50 rounded-2xl border border-tartan-border/60">
+            Registering your current device session... Refresh in a moment to see active devices.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {allActiveDevices.map((dev) => {
+              const isThisDevice = dev.deviceId === currentDeviceId;
+              const DeviceIcon =
+                dev.deviceType === 'mobile'
+                  ? Smartphone
+                  : dev.deviceType === 'tablet'
+                  ? Tablet
+                  : Monitor;
+
+              return (
+                <div
+                  key={`${dev.userId}-${dev.deviceId}`}
+                  className={`rounded-2xl p-4 border flex items-start justify-between gap-3 transition ${
+                    isThisDevice
+                      ? 'bg-emerald-950/25 border-emerald-500/50'
+                      : 'bg-tartan-dark/80 border-tartan-border hover:border-tartan-accent/60'
+                  }`}
+                >
+                  <div className="flex items-start gap-3 min-w-0">
+                    <div
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
+                        isThisDevice
+                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                          : 'bg-tartan-navy text-tartan-gold border-tartan-border'
+                      }`}
+                    >
+                      <DeviceIcon className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="text-xs font-bold text-white truncate">{dev.deviceLabel}</p>
+                        {isThisDevice && (
+                          <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                            🟢 This Device
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-tartan-gold font-semibold truncate">
+                        {dev.userName} ({dev.userEmail})
+                      </p>
+                      <div className="text-[10px] text-gray-400 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                        <span>
+                          Last active:{' '}
+                          <strong className="text-gray-300">
+                            {new Date(dev.lastActiveAt).toLocaleString('en-GB', {
+                              day: 'numeric',
+                              month: 'short',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </strong>
+                        </span>
+                        <span>
+                          Signed in:{' '}
+                          {new Date(dev.signedInAt).toLocaleString('en-GB', {
+                            day: 'numeric',
+                            month: 'short',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {!isThisDevice && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!confirm(`Force sign out "${dev.deviceLabel}" (${dev.userEmail}) immediately?`)) {
+                          return;
+                        }
+                        await revokeDeviceSession(dev.userId, dev.deviceId);
+                        setFeedback({
+                          type: 'success',
+                          message: `Force sign-out sent to ${dev.deviceLabel} (${dev.userEmail}).`,
+                        });
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-red-950/80 hover:bg-red-900 text-red-200 border border-red-700/70 text-[11px] font-bold flex items-center gap-1 shrink-0 transition"
+                      title="Immediately sign out this device"
+                    >
+                      <LogOut className="w-3.5 h-3.5 text-red-400" />
+                      <span>Sign Out</span>
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Feedback Alert */}
