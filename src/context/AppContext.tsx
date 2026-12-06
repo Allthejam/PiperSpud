@@ -1994,7 +1994,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 winner.revokedDeviceIds = Array.from(mergedRevoked);
               }
               if (mergedActivityMap.size > 0) {
+                const cutoffMs = Date.now() - 28 * 24 * 60 * 60 * 1000;
                 winner.activityLog = Array.from(mergedActivityMap.values())
+                  .filter((e) => {
+                    const ts = new Date(e.timestamp || 0).getTime();
+                    return Number.isFinite(ts) && ts >= cutoffMs;
+                  })
                   .sort((a, b) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime())
                   .slice(0, 200);
               }
@@ -3015,6 +3020,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  // Keep per-user security audit logs clean & lightweight: auto-prune entries older than 28 days (max 200)
+  const AUDIT_RETENTION_DAYS = 28;
+  const pruneActivityLog = useCallback((entries?: UserActivityLogEntry[]): UserActivityLogEntry[] => {
+    if (!Array.isArray(entries) || entries.length === 0) return [];
+    const cutoffMs = Date.now() - AUDIT_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+    return entries
+      .filter((e) => {
+        if (!e || !e.timestamp) return false;
+        const ts = new Date(e.timestamp).getTime();
+        return Number.isFinite(ts) && ts >= cutoffMs;
+      })
+      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+      .slice(0, 200);
+  }, []);
+
   // Silent Security Activity Logger (no notifications — purely for per-user Security Audit)
   const logUserActivity = useCallback(
     (
@@ -3040,7 +3060,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         (u) => u && u.email && u.email.toLowerCase().trim() === cleanEmail
       );
       const targetId = matchedUser?.id || `user_${cleanEmail.replace(/[^a-zA-Z0-9]/g, '_')}`;
-      const nextLog = [entry, ...(matchedUser?.activityLog || [])].slice(0, 200);
+      const nextLog = pruneActivityLog([entry, ...(matchedUser?.activityLog || [])]);
 
       setUsers((prev) =>
         prev.map((u) =>
@@ -3058,7 +3078,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ).catch((err) => console.warn('Silent user activity log warning:', err));
       }
     },
-    [firebaseUser?.email, parseClientDeviceInfo]
+    [firebaseUser?.email, parseClientDeviceInfo, pruneActivityLog]
   );
 
   const loginAdmin = async (_pass: string): Promise<boolean> => {
@@ -3269,7 +3289,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             summary: `Signed out from ${deviceInfo.deviceLabel}`,
             device: deviceInfo.deviceLabel,
           };
-          const nextLog = [logoutEntry, ...(existingUser?.activityLog || [])].slice(0, 200);
+          const nextLog = pruneActivityLog([logoutEntry, ...(existingUser?.activityLog || [])]);
           await setDoc(doc(db, 'users', targetId), {
             isOnline: remainingDevices.length > 0,
             status: remainingDevices.length > 0 ? 'online' : 'offline',

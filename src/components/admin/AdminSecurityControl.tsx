@@ -1460,7 +1460,7 @@ export const AdminSecurityControl: React.FC = () => {
             {/* Footer */}
             <div className="p-4 bg-tartan-dark/95 border-t border-tartan-border flex items-center justify-between gap-3 shrink-0">
               <span className="text-[11px] text-gray-400">
-                Showing {filteredAuditEntries.length} of {(auditModalUser.activityLog || []).length} recorded events (latest 200 stored per user)
+                Showing {filteredAuditEntries.length} of {(auditModalUser.activityLog || []).length} events • Auto-deleted after 28 days (max 200 entries)
               </span>
               <button
                 type="button"
