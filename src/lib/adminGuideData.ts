@@ -66,9 +66,10 @@ export const ADMIN_GUIDE_SECTIONS: GuideSection[] = [
           'Inside the approval window, you will see the calculated travel expenses. You can click "Waive Surcharge" to give free travel to friends or local clients, or "Apply Surcharge" to include it in their quote. The total fee updates automatically in real-time.',
       },
       {
-        title: 'Step 4: Message the Client or Send Brevo Approval',
+        title: 'Step 4: Double-Check Price & Holiday Rates, Then Send Brevo Approval',
         description:
-          'You can type a personalized reply right inside the "Message Client Directly" box and hit "Send Brevo Message" — the client receives a professional branded email and every message is permanently recorded in the Audit Trail. When ready, click "Approve Booking & Send Invoice" to deliver their deposit payment link.',
+          'You can type a personalized reply right inside the "Message Client Directly" box and hit "Send Brevo Message". When ready, click "Approve & Send Brevo Invoice". A final double-check popup appears showing the Date, Venue, editable Base Package Fee (£), Deposit (£), and Final Total — plus a bright warning banner if the booking falls on a special holiday (Christmas Eve/Day, Boxing Day, Hogmanay, New Year\'s Day, Burns Night, or St Andrew\'s Day). Tick the double-check box and click "Confirm & Send Invoice".',
+        tip: 'Every action (Approval, Decline, Revert, or Price Update) is logged in the Audit Trail with a clear Admin / User / Automatic badge and the exact person who made the change.',
       },
       {
         title: 'Step 5: Confirmed Directly via Outlook / Phone? ("Confirm Externally")',
@@ -87,6 +88,10 @@ export const ADMIN_GUIDE_SECTIONS: GuideSection[] = [
       {
         q: 'What if I already confirmed a client via Outlook email?',
         a: 'Use the "Confirm Externally" button on their booking request. It adds their date and time slot straight to your calendar, lets you record any payment already taken (or £0 if unpaid), calculates the outstanding balance, and optionally emails them a receipt or balance invoice.',
+      },
+      {
+        q: 'What if I approved a booking with the wrong price (e.g. a Christmas Day or holiday rate)?',
+        a: '1) Open the booking → go to the "Pricing & Surcharges" tab, enter the correct Total Fee & Deposit, and click Save (this updates the live PayPal payment link immediately!). 2) Send a quick polite note via "Message Client Directly" explaining the holiday rate update. 3) Once confirmed, click "Resend Approval Email" to send the updated invoice.',
       },
       {
         q: 'What if I accidentally declined a booking?',
