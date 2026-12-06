@@ -120,7 +120,13 @@ class AdminErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryStat
 export default function AdminPage() {
   const { isAdminLoggedIn, isMounted, canViewModule } = useApp();
   const [activeTab, setActiveTab] = useState<string>('dashboard');
+  const [guideInitialSection, setGuideInitialSection] = useState<string>('bookings');
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
+
+  const handleOpenFullGuide = (sectionId: string) => {
+    setGuideInitialSection(sectionId);
+    setActiveTab('guide');
+  };
 
   useEffect(() => {
     if (isMounted && !isAdminLoggedIn) {
@@ -177,7 +183,7 @@ export default function AdminPage() {
 
   return (
     <AdminErrorBoundary onReset={() => setActiveTab('dashboard')}>
-      <AdminLayout activeTab={activeTab} setActiveTab={setActiveTab}>
+      <AdminLayout activeTab={activeTab} setActiveTab={setActiveTab} onOpenFullGuide={handleOpenFullGuide}>
         {!isTabAllowed ? (
           <div className="max-w-xl mx-auto my-12 bg-tartan-card border border-rose-900/60 rounded-3xl p-8 shadow-2xl text-center space-y-4">
             <div className="w-14 h-14 rounded-2xl bg-rose-950/80 text-rose-400 flex items-center justify-center mx-auto border border-rose-700/50 shadow-md">
@@ -203,7 +209,7 @@ export default function AdminPage() {
           <>
             {activeTab === 'dashboard' && <AdminDashboard onNavigateTab={setActiveTab} />}
             {activeTab === 'till' && <AdminTill />}
-            {activeTab === 'guide' && <AdminGuide onNavigateTab={setActiveTab} />}
+            {activeTab === 'guide' && <AdminGuide onNavigateTab={setActiveTab} initialSectionId={guideInitialSection} />}
             {activeTab === 'gallery' && <AdminGallery />}
             {activeTab === 'services' && <AdminServices />}
             {activeTab === 'attire' && <AdminAttire />}

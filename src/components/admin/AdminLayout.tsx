@@ -35,14 +35,17 @@ import {
 } from 'lucide-react';
 import { BrevoEmailModal } from './BrevoEmailModal';
 import { PayPalCheckoutModal } from './PayPalCheckoutModal';
+import { QuickGuideDrawer } from './QuickGuideDrawer';
+import { getGuideSectionForTab } from '@/lib/adminGuideData';
 
 interface AdminLayoutProps {
   activeTab: string;
   setActiveTab: (tab: string) => void;
+  onOpenFullGuide?: (sectionId: string) => void;
   children: React.ReactNode;
 }
 
-export const AdminLayout: React.FC<AdminLayoutProps> = ({ activeTab, setActiveTab, children }) => {
+export const AdminLayout: React.FC<AdminLayoutProps> = ({ activeTab, setActiveTab, onOpenFullGuide, children }) => {
   const { 
     isMounted,
     isAdminLoggedIn, 
@@ -62,6 +65,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ activeTab, setActiveTa
   } = useApp();
 
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
+  const [isQuickGuideOpen, setIsQuickGuideOpen] = useState(false);
+  const activeGuideSection = getGuideSectionForTab(activeTab);
 
   const pendingBookingsCount = isMounted ? (bookings || []).filter(b => b && b.status === 'pending').length : 0;
 
@@ -128,6 +133,19 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ activeTab, setActiveTa
         {/* Top Header Actions */}
         <div className="flex items-center gap-2 sm:gap-3">
           
+          {/* Quick Contextual How-To Guide Button (always handy in top bar) */}
+          {activeTab !== 'guide' && (
+            <button
+              type="button"
+              onClick={() => setIsQuickGuideOpen(true)}
+              className="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-tartan-gold text-xs font-extrabold border border-tartan-gold/50 flex items-center gap-1.5 transition-all shadow-sm"
+              title={`Open How-To Guide: ${activeGuideSection.title}`}
+            >
+              <BookOpen className="w-3.5 h-3.5 text-tartan-gold shrink-0" />
+              <span className="hidden sm:inline">How-To Guide</span>
+            </button>
+          )}
+
           {/* View Main Site Tab with Pencil Edit Switch */}
           <a
             href="/"
@@ -305,9 +323,51 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ activeTab, setActiveTa
 
         {/* Main Content Area */}
         <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 bg-tartan-dark/70">
+          {/* Contextual "See User Guide (How-To)" Banner at the top of each module page */}
+          {activeTab !== 'guide' && (
+            <div className="mb-5 rounded-2xl bg-gradient-to-r from-amber-950/40 via-tartan-card/90 to-tartan-navy/80 border border-tartan-gold/40 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-tartan-gold/15 border border-tartan-gold/40 text-tartan-gold flex items-center justify-center shrink-0">
+                  <BookOpen className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-tartan-gold">
+                    Need help with this page?
+                  </p>
+                  <p className="text-xs sm:text-sm font-bold text-white truncate">
+                    {activeGuideSection.title}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIsQuickGuideOpen(true)}
+                className="px-4 py-2 rounded-xl bg-gold-gradient text-tartan-dark font-extrabold text-xs uppercase tracking-wider shadow hover:brightness-110 active:scale-[0.98] transition-all flex items-center justify-center gap-1.5 shrink-0"
+              >
+                <HelpCircle className="w-3.5 h-3.5" />
+                <span>See User Guide (How-To)</span>
+              </button>
+            </div>
+          )}
+
           {children}
         </main>
       </div>
+
+      {/* Contextual Quick How-To Guide Slide-Over Drawer */}
+      <QuickGuideDrawer
+        isOpen={isQuickGuideOpen}
+        onClose={() => setIsQuickGuideOpen(false)}
+        activeTab={activeTab}
+        onOpenFullManual={(sectionId) => {
+          if (onOpenFullGuide) {
+            onOpenFullGuide(sectionId);
+          } else {
+            setActiveTab('guide');
+          }
+        }}
+      />
 
       {/* Interactive Brevo Email Preview Modal */}
       {activeBrevoEmail?.isOpen && activeBrevoEmail.booking && (
