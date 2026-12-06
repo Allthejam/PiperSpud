@@ -495,8 +495,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
             // Upsert Real User Profile & Live Online Presence to Firestore 'users' collection
             if (db) {
-              const existingUser = currentUsers.find(u => u && u.email && u.email.toLowerCase() === cleanEmail);
-              const userDocId = existingUser?.id || `user_${cleanEmail.replace(/[^a-zA-Z0-9]/g, '_')}`;
+              const existingUser = currentUsers.find(u => u && u.email && u.email.toLowerCase().trim() === cleanEmail);
+              const canonicalDocId = `user_${cleanEmail.replace(/[^a-zA-Z0-9]/g, '_')}`;
+              const userDocId = existingUser?.id || canonicalDocId;
               const userRecord: UserRecord = {
                 id: userDocId,
                 uid: user.uid,
@@ -1924,19 +1925,101 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           });
 
           if (remoteUsers.length > 0) {
-            setUsers(remoteUsers);
+            // Deduplicate users by normalized email so duplicate docs for the same person are merged and cleaned up
+            const byEmail = new Map<string, UserRecord[]>();
+            remoteUsers.forEach((u) => {
+              const key = u.email.toLowerCase().trim();
+              const arr = byEmail.get(key) || [];
+              arr.push(u);
+              byEmail.set(key, arr);
+            });
+
+            const dedupedUsers: UserRecord[] = [];
+            const duplicateDocIdsToDelete: string[] = [];
+            const mergedWinnersToSave: UserRecord[] = [];
+
+            byEmail.forEach((group, emailKey) => {
+              if (group.length === 1) {
+                dedupedUsers.push(group[0]);
+                return;
+              }
+
+              const canonicalId = `user_${emailKey.replace(/[^a-zA-Z0-9]/g, '_')}`;
+              // Sort: canonical ID first, then most recently active
+              const sorted = [...group].sort((a, b) => {
+                if (a.id === canonicalId && b.id !== canonicalId) return -1;
+                if (b.id === canonicalId && a.id !== canonicalId) return 1;
+                return new Date(b.lastActive || b.lastLogin || 0).getTime() - new Date(a.lastActive || a.lastLogin || 0).getTime();
+              });
+
+              const winner = { ...sorted[0] };
+              // Merge activeDevices, revokedDeviceIds, latest lastActive, avatarUrl, and online status from all duplicates
+              const mergedDevicesMap = new Map<string, AdminDeviceSession>();
+              const mergedRevoked = new Set<string>();
+
+              sorted.forEach((dup) => {
+                if (dup.isOnline) {
+                  winner.isOnline = true;
+                  winner.status = 'online';
+                }
+                if (dup.lastActive && (!winner.lastActive || new Date(dup.lastActive).getTime() > new Date(winner.lastActive).getTime())) {
+                  winner.lastActive = dup.lastActive;
+                }
+                if (!winner.avatarUrl && dup.avatarUrl) {
+                  winner.avatarUrl = dup.avatarUrl;
+                }
+                (dup.activeDevices || []).forEach((dev) => {
+                  if (!dev?.deviceId) return;
+                  const existingDev = mergedDevicesMap.get(dev.deviceId);
+                  if (!existingDev || new Date(dev.lastActiveAt || 0).getTime() > new Date(existingDev.lastActiveAt || 0).getTime()) {
+                    mergedDevicesMap.set(dev.deviceId, dev);
+                  }
+                });
+                (dup.revokedDeviceIds || []).forEach((rid) => mergedRevoked.add(rid));
+              });
+
+              winner.activeDevices = Array.from(mergedDevicesMap.values());
+              if (mergedRevoked.size > 0) {
+                winner.revokedDeviceIds = Array.from(mergedRevoked);
+              }
+
+              dedupedUsers.push(winner);
+              mergedWinnersToSave.push(winner);
+
+              sorted.slice(1).forEach((dup) => {
+                if (dup.id && dup.id !== winner.id) {
+                  duplicateDocIdsToDelete.push(dup.id);
+                }
+              });
+            });
+
+            setUsers(dedupedUsers);
             if (typeof window !== 'undefined') {
               try {
-                localStorage.setItem(`${LOCAL_STORAGE_PREFIX}users`, JSON.stringify(remoteUsers));
-                localStorage.setItem(`${LOCAL_STORAGE_PREFIX}admin_whitelist`, JSON.stringify(remoteUsers));
+                localStorage.setItem(`${LOCAL_STORAGE_PREFIX}users`, JSON.stringify(dedupedUsers));
+                localStorage.setItem(`${LOCAL_STORAGE_PREFIX}admin_whitelist`, JSON.stringify(dedupedUsers));
               } catch (e) {}
+            }
+
+            // Persist merged winners & remove duplicate user docs from Firestore automatically
+            if (db && (mergedWinnersToSave.length > 0 || duplicateDocIdsToDelete.length > 0)) {
+              const firestore = db;
+              mergedWinnersToSave.forEach((w) => {
+                setDoc(doc(firestore, 'users', w.id), JSON.parse(JSON.stringify(w)), { merge: true })
+                  .catch((err) => console.warn('Error saving merged canonical user:', err));
+              });
+              duplicateDocIdsToDelete.forEach((dupId) => {
+                deleteDoc(doc(firestore, 'users', dupId))
+                  .catch((err) => console.warn('Error removing duplicate user doc:', dupId, err));
+              });
             }
 
             // Immediately backfill any users missing module permissions directly in Firestore
             if (usersToBackfill.length > 0 && db) {
               const firestore = db;
+              const dupSet = new Set(duplicateDocIdsToDelete);
               usersToBackfill.forEach((u) => {
-                if (u && u.id) {
+                if (u && u.id && !dupSet.has(u.id)) {
                   setDoc(doc(firestore, 'users', u.id), JSON.parse(JSON.stringify(u)), { merge: true })
                     .catch((err) => console.warn('Error backfilling user modules to Firestore:', err));
                 }
@@ -4695,8 +4778,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         
         // 2. Sync to Spud's user doc in 'users' collection
         const currentUsers = Array.isArray(users) ? users : [];
-        const spudUser = currentUsers.find(u => u && (((u.email || '').toLowerCase() === 'piperspud@gmail.com') || u.role === 'owner')) || currentUsers[0];
-        const spudDocId = spudUser?.id || 'user-spud';
+        const spudUser = currentUsers.find(u => u && (((u.email || '').toLowerCase().trim() === 'piperspud@gmail.com') || u.role === 'owner')) || currentUsers[0];
+        const spudDocId = spudUser?.id || 'user_piperspud_gmail_com';
         setDoc(doc(db, 'users', spudDocId), { 
           isOnline: online, 
           status: online ? 'online' : 'offline', 
