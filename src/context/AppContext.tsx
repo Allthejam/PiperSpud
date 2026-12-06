@@ -1708,8 +1708,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (!snapshot.empty) {
           const remoteSessions: ChatSession[] = [];
           snapshot.forEach((d) => {
-            const data = d.data() as ChatSession;
-            if (data && data.id) remoteSessions.push({ ...data, id: data.id || d.id });
+            const data = d.data() as Partial<ChatSession> | undefined;
+            const docId = data?.id || d.id;
+            if (docId) {
+              remoteSessions.push({
+                id: docId,
+                visitorName: data?.visitorName || '',
+                visitorEmail: data?.visitorEmail,
+                visitorPhone: data?.visitorPhone,
+                lastMessage: data?.lastMessage || '',
+                lastTimestamp: data?.lastTimestamp || '',
+                unreadCount: typeof data?.unreadCount === 'number' ? data.unreadCount : 0,
+                isWaitingForSpud: Boolean(data?.isWaitingForSpud),
+                status: data?.status || 'active',
+                activePage: data?.activePage || 'Website Live Chat',
+                ipOrLocation: data?.ipOrLocation || 'Online Session',
+                device: data?.device || 'Online Visitor',
+                createdAt: data?.createdAt || '',
+              });
+            }
           });
           const mockSessionIds = new Set(['session-demo', 'session-calum', 'session-inquiry-1', 'session-lord-campbell']);
           const cleanSessions = remoteSessions.filter(s => s && s.id && !mockSessionIds.has(s.id));
@@ -1719,7 +1736,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             setChatSessions(cleanSessions);
             setActiveChatSessionId(prev => {
               if (prev && cleanSessions.some(s => s.id === prev)) return prev;
-              return cleanSessions[0].id;
+              const firstActive = cleanSessions.find(s => s.status !== 'resolved');
+              return (firstActive || cleanSessions[0]).id;
             });
             if (typeof window !== 'undefined') {
               try {
@@ -4805,42 +4823,53 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
 
     if (targetSessionId && db) {
-      setDoc(doc(db, 'chat_sessions', targetSessionId), { unreadCount: 0, isWaitingForSpud: false }, { merge: true }).catch(e => console.warn(e));
+      setDoc(doc(db, 'chat_sessions', targetSessionId), { id: targetSessionId, unreadCount: 0, isWaitingForSpud: false }, { merge: true }).catch(e => console.warn(e));
     }
   };
 
   const markSessionResolved = (sessionId: string) => {
     markChatAsRead(sessionId);
 
+    const existingSession = chatSessions.find(s => s && s.id === sessionId);
+    const msgs = chatMessages.filter(m => (m.sessionId || 'session-visitor-live') === sessionId);
+    const lastMsg = msgs[msgs.length - 1];
+    const clientMsg = msgs.find(m => m.sender === 'client');
+
+    const resolvedSessionPayload: ChatSession = {
+      id: sessionId,
+      visitorName:
+        existingSession?.visitorName ||
+        clientMsg?.senderName ||
+        (lastMsg?.senderName && lastMsg?.senderName !== 'Spud the Piper' && !lastMsg.senderName.includes('Developer') ? lastMsg.senderName : 'Website Visitor'),
+      ...(existingSession?.visitorEmail || clientMsg?.visitorEmail || lastMsg?.visitorEmail
+        ? { visitorEmail: existingSession?.visitorEmail || clientMsg?.visitorEmail || lastMsg?.visitorEmail }
+        : {}),
+      ...(existingSession?.visitorPhone || clientMsg?.visitorPhone || lastMsg?.visitorPhone
+        ? { visitorPhone: existingSession?.visitorPhone || clientMsg?.visitorPhone || lastMsg?.visitorPhone }
+        : {}),
+      lastMessage: existingSession?.lastMessage || lastMsg?.text || 'Conversation resolved',
+      lastTimestamp: existingSession?.lastTimestamp || lastMsg?.timestamp || 'Just now',
+      unreadCount: 0,
+      isWaitingForSpud: false,
+      status: 'resolved',
+      activePage: existingSession?.activePage || 'Website Live Chat',
+      ipOrLocation: existingSession?.ipOrLocation || 'Online Session',
+      device: existingSession?.device || 'Online Visitor',
+      createdAt: existingSession?.createdAt || new Date().toISOString()
+    };
+
     setChatSessions(prev => {
       let found = false;
       const updated = prev.map(s => {
         if (s && s.id === sessionId) {
           found = true;
-          return { ...s, status: 'resolved' as const, isWaitingForSpud: false, unreadCount: 0 };
+          return { ...s, ...resolvedSessionPayload, status: 'resolved' as const, isWaitingForSpud: false, unreadCount: 0 };
         }
         return s;
       });
 
       if (!found) {
-        const msgs = chatMessages.filter(m => m.sessionId === sessionId);
-        const lastMsg = msgs[msgs.length - 1];
-        const newResolvedSession: ChatSession = {
-          id: sessionId,
-          visitorName: lastMsg?.senderName && lastMsg?.senderName !== 'Spud the Piper' ? lastMsg.senderName : 'Website Visitor',
-          visitorEmail: lastMsg?.visitorEmail,
-          visitorPhone: lastMsg?.visitorPhone,
-          lastMessage: lastMsg?.text || 'Conversation resolved',
-          lastTimestamp: lastMsg?.timestamp || 'Just now',
-          unreadCount: 0,
-          isWaitingForSpud: false,
-          status: 'resolved',
-          activePage: 'Website Live Chat',
-          ipOrLocation: 'Online Session',
-          device: 'Online Visitor',
-          createdAt: new Date().toISOString()
-        };
-        updated.unshift(newResolvedSession);
+        updated.unshift(resolvedSessionPayload);
       }
 
       if (typeof window !== 'undefined') {
@@ -4852,7 +4881,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
 
     if (sessionId && db) {
-      setDoc(doc(db, 'chat_sessions', sessionId), { status: 'resolved', isWaitingForSpud: false, unreadCount: 0 }, { merge: true }).catch(e => console.warn(e));
+      setDoc(doc(db, 'chat_sessions', sessionId), JSON.parse(JSON.stringify(resolvedSessionPayload)), { merge: true }).catch(e => console.warn(e));
     }
 
     addNotification({

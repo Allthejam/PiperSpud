@@ -236,19 +236,32 @@ export const AdminMessageCenter: React.FC = () => {
   const effectiveSessions = React.useMemo(() => {
     const sessionMap = new Map<string, ChatSession>();
     
-    // 1. Add known chatSessions
+    // 1. Add known chatSessions (preserving status such as 'resolved' from Firestore)
     (chatSessions || []).forEach(s => {
-      if (s && s.id) sessionMap.set(s.id, s);
+      if (s && s.id) sessionMap.set(s.id, { ...s });
     });
 
-    // 2. Synthesize session if any chatMessage has a sessionId not yet in chatSessions
+    // 2. Synthesize missing sessions or enrich partial Firestore stub docs from chatMessages
     (chatMessages || []).forEach(m => {
       if (!m) return;
       const sId = m.sessionId || 'session-visitor-live';
-      if (!sessionMap.has(sId)) {
+      const inferredVisitorName =
+        m.sender === 'client' && m.senderName && m.senderName !== 'Spud the Piper' && !m.senderName.includes('Developer')
+          ? m.senderName
+          : undefined;
+
+      const existing = sessionMap.get(sId);
+      if (existing) {
+        // Enrich missing display metadata from messages without altering Firestore status/waiting flags
+        if (!existing.visitorName && inferredVisitorName) existing.visitorName = inferredVisitorName;
+        if (!existing.visitorEmail && m.visitorEmail) existing.visitorEmail = m.visitorEmail;
+        if (!existing.visitorPhone && m.visitorPhone) existing.visitorPhone = m.visitorPhone;
+        if (!existing.lastMessage && m.text) existing.lastMessage = m.text;
+        if (!existing.lastTimestamp && m.timestamp) existing.lastTimestamp = m.timestamp;
+      } else {
         sessionMap.set(sId, {
           id: sId,
-          visitorName: m.senderName && m.senderName !== 'Spud the Piper' && !m.senderName.includes('Developer') ? m.senderName : 'Website Visitor',
+          visitorName: inferredVisitorName || 'Website Visitor',
           visitorEmail: m.visitorEmail,
           visitorPhone: m.visitorPhone,
           lastMessage: m.text,
@@ -262,6 +275,12 @@ export const AdminMessageCenter: React.FC = () => {
           createdAt: new Date().toISOString()
         });
       }
+    });
+
+    // Ensure every session has a fallback display name
+    sessionMap.forEach(s => {
+      if (!s.visitorName) s.visitorName = 'Website Visitor';
+      if (!s.lastMessage) s.lastMessage = 'No messages yet';
     });
 
     return Array.from(sessionMap.values()).sort((a, b) => 
