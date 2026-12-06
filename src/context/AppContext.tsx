@@ -406,7 +406,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [cmsBlocks, setCmsBlocks] = useState<EditableCmsBlock[]>(initialCmsBlocks);
   const [editingBlock, setEditingBlock] = useState<EditableCmsBlock | null>(null);
 
-  const isAdminLoggedIn = !!firebaseUser || isLegacyAdminLoggedIn;
+  // Require live Firebase Authentication (Google or Email/Password) — no shared passcode bypass
+  const isAdminLoggedIn = !!firebaseUser;
 
   // Users & Admin Security state (Synced with Firestore 'users' collection)
   const [users, setUsers] = useState<UserRecord[]>(initialUsers);
@@ -634,14 +635,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     try {
-      const savedAdmin = localStorage.getItem(`${LOCAL_STORAGE_PREFIX}admin`);
-      if (savedAdmin === 'true') {
-        setIsLegacyAdminLoggedIn(true);
-        if (auth && !auth.currentUser) {
-          signInWithEmailAndPassword(auth, 'piperspud@gmail.com', 'spud123').catch((err) => {
-            console.warn('Silent auto-auth as Spud on mount:', err?.message || err);
-          });
-        }
+      // Clear any deprecated legacy passcode session flag so users always sign in with their own credentials
+      if (localStorage.getItem(`${LOCAL_STORAGE_PREFIX}admin`)) {
+        localStorage.removeItem(`${LOCAL_STORAGE_PREFIX}admin`);
       }
 
       const savedAvatar = localStorage.getItem('spud_piper_app_v2_spud_avatar');
@@ -2831,7 +2827,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (err.code === 'auth/unauthorized-domain') {
         return { 
           success: false, 
-          error: 'Firebase (auth/unauthorized-domain): This domain/host is not in your Firebase Authorized Domains list. In Firebase Console > Authentication > Settings > Authorized Domains, add your domain (e.g., localhost, 127.0.0.1, or your live domain). You can also sign in below using Email/Password or Quick Passcode!' 
+          error: 'Firebase (auth/unauthorized-domain): This domain/host is not in your Firebase Authorized Domains list. In Firebase Console > Authentication > Settings > Authorized Domains, add your domain (e.g., localhost, 127.0.0.1, or your live domain). You can also sign in using your Admin Email & Password.' 
         };
       }
       return { success: false, error: err.message || 'Google sign-in failed.' };
@@ -2856,23 +2852,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  const loginAdmin = async (pass: string): Promise<boolean> => {
-    // Default pass: 'spud123' or 'admin'
-    if (pass.toLowerCase() === 'spud123' || pass.toLowerCase() === 'admin') {
-      setIsLegacyAdminLoggedIn(true);
-      if (typeof window !== 'undefined') localStorage.setItem(`${LOCAL_STORAGE_PREFIX}admin`, 'true');
-
-      // Also authenticate with Firebase Auth as Spud so security rules permit Storage & Firestore writes
-      if (auth) {
-        try {
-          const cred = await signInWithEmailAndPassword(auth, 'piperspud@gmail.com', 'spud123');
-          setFirebaseUser(cred.user);
-        } catch (authErr: any) {
-          console.warn('Passcode Firebase Auth sign-in failed, proceeding with legacy admin:', authErr?.message || authErr);
-        }
-      }
-      return true;
-    }
+  const loginAdmin = async (_pass: string): Promise<boolean> => {
+    // Shared quick passcode login has been disabled for security & individual audit trail accountability.
     return false;
   };
 

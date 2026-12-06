@@ -434,7 +434,7 @@ export const ADMIN_GUIDE_SECTIONS: GuideSection[] = [
     faq: [
       {
         q: 'Do I need to sign in every time on my phone?',
-        a: 'No! Once you sign in with your Google account or passcode on your phone, you stay signed in automatically.',
+        a: 'No! Once you sign in with your Google account or email & password on your phone, you stay signed in automatically.',
       },
     ],
   },

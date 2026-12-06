@@ -202,7 +202,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ activeTab, setActiveTa
               </div>
             ) : (
               <div className="flex items-center gap-1.5 bg-tartan-navy/60 border border-tartan-border/60 px-2 py-1 rounded-xl text-[10px] text-tartan-gold font-bold">
-                <span>Passcode Admin</span>
+                <span>Admin</span>
               </div>
             )}
           </div>

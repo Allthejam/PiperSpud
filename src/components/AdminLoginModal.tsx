@@ -23,22 +23,19 @@ interface AdminLoginModalProps {
   onClose: () => void;
 }
 
-type AuthMode = 'login' | 'forgot' | 'passcode';
+type AuthMode = 'login' | 'forgot';
 
 export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({ isOpen, onClose }) => {
   const { 
     loginWithEmail, 
     loginWithGoogle, 
-    sendPasswordReset, 
-    loginAdmin 
+    sendPasswordReset 
   } = useApp();
 
   const [mode, setMode] = useState<AuthMode>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [passcode, setPasscode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [showPasscode, setShowPasscode] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
@@ -107,21 +104,6 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({ isOpen, onClos
     }
   };
 
-  const handlePasscodeSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    resetMessages();
-    setIsLoading(true);
-
-    const success = await loginAdmin(passcode);
-    setIsLoading(false);
-    if (success) {
-      onClose();
-      window.location.href = '/admin';
-    } else {
-      setError('Incorrect passcode. Please check your credentials and try again.');
-    }
-  };
-
   return (
     <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
       <div className="bg-tartan-card border border-tartan-accent/50 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-150">
@@ -147,31 +129,12 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({ isOpen, onClos
           </button>
         </div>
 
-        {/* Navigation Tabs */}
+        {/* Header Bar Indicator */}
         <div className="flex border-b border-tartan-border bg-tartan-dark/60 text-xs">
-          <button
-            onClick={() => { setMode('login'); resetMessages(); }}
-            className={`flex-1 py-2.5 font-bold flex items-center justify-center gap-1.5 transition-colors border-b-2 ${
-              mode === 'login' || mode === 'forgot'
-                ? 'border-tartan-gold text-tartan-gold bg-tartan-card' 
-                : 'border-transparent text-gray-400 hover:text-gray-200'
-            }`}
-          >
+          <div className="flex-1 py-2.5 font-bold flex items-center justify-center gap-1.5 border-b-2 border-tartan-gold text-tartan-gold bg-tartan-card">
             <LogIn className="w-3.5 h-3.5" />
-            <span>Admin Sign In</span>
-          </button>
-
-          <button
-            onClick={() => { setMode('passcode'); resetMessages(); }}
-            className={`flex-1 py-2.5 font-bold flex items-center justify-center gap-1.5 transition-colors border-b-2 ${
-              mode === 'passcode' 
-                ? 'border-tartan-gold text-tartan-gold bg-tartan-card' 
-                : 'border-transparent text-gray-400 hover:text-gray-200'
-            }`}
-          >
-            <KeyRound className="w-3.5 h-3.5" />
-            <span>Quick Passcode</span>
-          </button>
+            <span>Individual Admin Sign In (Google or Email)</span>
+          </div>
         </div>
 
         {/* Modal Body */}
@@ -184,18 +147,6 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({ isOpen, onClos
                 <AlertCircle className="w-4 h-4 shrink-0 text-red-400 mt-0.5" />
                 <span className="leading-relaxed">{error}</span>
               </div>
-              {error.includes('unauthorized-domain') && (
-                <div className="pt-1.5 border-t border-red-800/60 flex items-center justify-between text-[11px]">
-                  <span className="text-red-300">Quick fix without Firebase setup:</span>
-                  <button
-                    type="button"
-                    onClick={() => { setMode('passcode'); resetMessages(); }}
-                    className="text-tartan-gold underline font-bold hover:text-white"
-                  >
-                    Use Quick Passcode →
-                  </button>
-                </div>
-              )}
             </div>
           )}
 
@@ -369,66 +320,6 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({ isOpen, onClos
                     <Loader2 className="w-4 h-4 animate-spin" />
                   ) : (
                     <span>Send Reset Email</span>
-                  )}
-                </button>
-              </div>
-            </form>
-          )}
-
-          {/* MODE: PASSCODE QUICK ACCESS */}
-          {mode === 'passcode' && (
-            <form onSubmit={handlePasscodeSubmit} className="space-y-4">
-              <div className="bg-tartan-dark/60 rounded-xl p-3 border border-tartan-border/60 text-xs text-gray-300">
-                Enter your authorized administrative passcode to unlock Spud's back office.
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-tartan-gold mb-1.5 flex items-center gap-1.5">
-                  <Lock className="w-3.5 h-3.5" />
-                  <span>Passcode</span>
-                </label>
-                <div className="relative">
-                  <input
-                    type={showPasscode ? 'text' : 'password'}
-                    value={passcode}
-                    onChange={(e) => setPasscode(e.target.value)}
-                    placeholder="Enter passcode..."
-                    required
-                    autoFocus
-                    className="w-full bg-tartan-dark border border-tartan-border rounded-xl pl-4 pr-10 py-2.5 text-white placeholder-gray-500 focus:outline-none focus:border-tartan-accent text-sm"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPasscode(!showPasscode)}
-                    className="absolute right-3.5 top-3 text-gray-400 hover:text-tartan-gold transition-colors focus:outline-none"
-                    title={showPasscode ? 'Hide passcode' : 'Show passcode'}
-                    aria-label={showPasscode ? 'Hide passcode' : 'Show passcode'}
-                  >
-                    {showPasscode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-
-              <div className="pt-2 flex items-center justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-gray-300 text-xs font-semibold"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isLoading}
-                  className="px-5 py-2.5 rounded-xl bg-gold-gradient text-tartan-dark font-extrabold text-xs flex items-center gap-2 shadow-lg hover:shadow-yellow-500/20 transition-transform active:scale-95 disabled:opacity-50"
-                >
-                  {isLoading ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <>
-                      <span>Unlock Back Office</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </>
                   )}
                 </button>
               </div>

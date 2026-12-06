@@ -155,7 +155,7 @@ export default function AdminPage() {
           </div>
           <h2 className="text-2xl font-bold text-white font-serif">Spud&apos;s Back Office Locked</h2>
           <p className="text-xs text-gray-300">
-            Sign in with your Google account, admin email & password, or enter the passcode to access your diary, CRM, message center, and website controls.
+            Sign in with your individual Google account or admin email &amp; password to access your diary, CRM, message center, and website controls.
           </p>
           <div className="pt-2 flex flex-col gap-2">
             <button
