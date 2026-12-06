@@ -15,7 +15,8 @@ export interface BookingAuditEntry {
   id: string;
   timestamp: string;
   action: string;
-  actor: string; // e.g. "Spud (Admin)" | "Client (Website)" | "System / PayPal"
+  actor: string; // e.g. "Spud (Owner)" | "Allan (Developer)" | "Client (Website)" | "System / PayPal"
+  source?: 'admin' | 'user' | 'automatic';
   details?: string;
   type?: 'system' | 'status_change' | 'price_adjustment' | 'message_sent' | 'surcharge_adjusted' | 'note_added';
 }

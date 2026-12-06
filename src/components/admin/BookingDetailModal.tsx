@@ -1262,29 +1262,45 @@ export const BookingDetailModal: React.FC<BookingDetailModalProps> = ({
                     timestamp: booking.createdAt,
                     action: 'Provisional Booking Requested',
                     actor: `${booking.clientName} (Website Booking Form)`,
+                    source: 'user' as const,
                     details: `Requested ${booking.eventType} on ${booking.date} at ${booking.venueName} (${booking.timeSlot}).`,
-                    type: 'system'
+                    type: 'system' as const
                   }
                 ]).map((entry: BookingAuditEntry, idx: number) => {
-                  let badgeColor = 'bg-blue-950 text-blue-300 border-blue-800';
-                  if (entry.type === 'status_change') badgeColor = 'bg-emerald-950 text-emerald-300 border-emerald-800';
-                  if (entry.type === 'price_adjustment') badgeColor = 'bg-purple-950 text-purple-300 border-purple-800';
-                  if (entry.type === 'message_sent') badgeColor = 'bg-amber-950 text-yellow-300 border-yellow-800';
+                  const actorLower = (entry.actor || '').toLowerCase();
+                  const resolvedSource: 'admin' | 'user' | 'automatic' =
+                    entry.source ||
+                    (actorLower.includes('website booking form') || actorLower.includes('client') || actorLower.includes('visitor')
+                      ? 'user'
+                      : actorLower.includes('webhook') || actorLower.includes('engine') || actorLower.includes('automatic') || actorLower.includes('automated') || actorLower.includes('paypal gateway')
+                      ? 'automatic'
+                      : 'admin');
+
+                  const isDeclineEntry = (entry.action || '').toLowerCase().includes('declined') && !(entry.action || '').toLowerCase().includes('reverted');
+
+                  const sourceBadge =
+                    resolvedSource === 'user'
+                      ? { label: '👤 User / Client', cls: 'bg-sky-950/90 text-sky-300 border-sky-600/60' }
+                      : resolvedSource === 'automatic'
+                      ? { label: '🤖 Automatic System', cls: 'bg-purple-950/90 text-purple-300 border-purple-600/60' }
+                      : { label: '🛡️ Admin', cls: 'bg-amber-950/90 text-amber-300 border-amber-600/60' };
 
                   return (
                     <div key={entry.id || idx} className="relative pl-8 text-xs space-y-1">
-                      <div className="absolute left-2 top-1.5 w-3.5 h-3.5 rounded-full bg-tartan-gold border-2 border-tartan-dark -translate-x-1/2"></div>
+                      <div className={`absolute left-2 top-1.5 w-3.5 h-3.5 rounded-full border-2 border-tartan-dark -translate-x-1/2 ${isDeclineEntry ? 'bg-red-500' : 'bg-tartan-gold'}`}></div>
                       
-                      <div className="bg-tartan-dark/80 p-3.5 rounded-2xl border border-tartan-border space-y-1.5 shadow">
+                      <div className={`bg-tartan-dark/80 p-3.5 rounded-2xl border space-y-1.5 shadow ${isDeclineEntry ? 'border-red-700/70' : 'border-tartan-border'}`}>
                         <div className="flex items-center justify-between flex-wrap gap-2">
-                          <span className="font-bold text-white text-xs">{entry.action}</span>
+                          <span className={`font-bold text-xs ${isDeclineEntry ? 'text-red-300' : 'text-white'}`}>{entry.action}</span>
                           <span className="text-[10px] text-gray-400 font-mono">
                             {new Date(entry.timestamp).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
                           </span>
                         </div>
                         
-                        <div className="flex items-center gap-2">
-                          <span className="text-[10px] text-gray-400 font-semibold">Actor:</span>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${sourceBadge.cls}`}>
+                            {sourceBadge.label}
+                          </span>
                           <span className="text-[11px] text-tartan-gold font-medium">{entry.actor}</span>
                         </div>
 

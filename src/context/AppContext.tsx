@@ -147,7 +147,7 @@ interface AppContextType {
   bookings: BookingEvent[];
   createBooking: (newBooking: Omit<BookingEvent, 'id' | 'createdAt' | 'status' | 'brevoEmailSent'>) => BookingEvent;
   updateBooking: (id: string, updates: Partial<BookingEvent>) => Promise<void>;
-  addBookingAudit: (id: string, action: string, actor?: string, details?: string, type?: BookingAuditEntry['type']) => Promise<void>;
+  addBookingAudit: (id: string, action: string, actor?: string, details?: string, type?: BookingAuditEntry['type'], source?: BookingAuditEntry['source']) => Promise<void>;
   sendBookingMessage: (id: string, msg: { body: string; subject?: string; channel?: 'email' | 'chat'; senderName?: string }) => Promise<{ success: boolean; error?: string }>;
   approveBooking: (id: string, customOptions?: { note?: string; updates?: Partial<BookingEvent> }) => void;
   resendApprovalEmail: (idOrBooking: string | BookingEvent) => Promise<{ success: boolean; error?: string; sendCount?: number }>;
@@ -3112,6 +3112,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       timestamp: nowIso,
       action: 'Provisional Booking Requested',
       actor: `${newBookingData.clientName} (Website Booking Form)`,
+      source: 'user',
       details: `${newBookingData.eventType} on ${newBookingData.date} at ${newBookingData.venueName} (${newBookingData.timeSlot}). Requested Tunes: ${(newBookingData.specialTunes || []).join(', ') || 'Standard Selection'}. Preferred contact: ${newBookingData.preferredContactMethod || 'Email'}.`,
       type: 'system'
     };
@@ -3182,18 +3183,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const getCurrentAdminAuditActor = (): string => {
+    const roleLabel =
+      currentUserRole === 'developer'
+        ? 'Developer / Admin'
+        : currentUserRole === 'owner'
+        ? 'Owner / Admin'
+        : currentUserRole === 'editor'
+        ? 'Editor / Admin'
+        : 'Admin';
+    const rawName = (firebaseUser?.displayName || firebaseUser?.email || '').trim();
+    if (rawName) {
+      return `${rawName} (${roleLabel})`;
+    }
+    return `Spud The Piper (${roleLabel})`;
+  };
+
   const addBookingAudit = async (
     id: string, 
     action: string, 
-    actor: string = 'Spud The Piper (Admin)', 
+    actor?: string, 
     details?: string, 
-    type: BookingAuditEntry['type'] = 'system'
+    type: BookingAuditEntry['type'] = 'system',
+    source: BookingAuditEntry['source'] = 'admin'
   ) => {
     const auditEntry: BookingAuditEntry = {
       id: `audit-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       timestamp: new Date().toISOString(),
       action,
-      actor,
+      actor: actor || getCurrentAdminAuditActor(),
+      source,
       details,
       type
     };
@@ -3240,7 +3259,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: `audit-${Date.now()}`,
       timestamp: new Date().toISOString(),
       action: `Email Message Sent to ${bk.clientName}`,
-      actor: 'Spud The Piper (Admin)',
+      actor: getCurrentAdminAuditActor(),
+      source: 'admin',
       details: `Subject: "${newMsg.subject}" • Body preview: "${msg.body.slice(0, 100)}${msg.body.length > 100 ? '...' : ''}"`,
       type: 'message_sent'
     };
@@ -3300,7 +3320,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: `audit-${Date.now()}`,
       timestamp: new Date().toISOString(),
       action: 'Booking Request Approved',
-      actor: 'Spud The Piper (Admin)',
+      actor: getCurrentAdminAuditActor(),
+      source: 'admin',
       details: `Approved date ${existingBk.date || ''}. Official Brevo invoice & PayPal deposit link (£${existingBk.depositAmount || 100}) dispatched to client.${customOptions?.note ? ` Admin Note: "${customOptions.note}"` : ''}`,
       type: 'status_change'
     };
@@ -3392,7 +3413,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: `audit-${Date.now()}`,
       timestamp: nowIso,
       action: `Brevo Approval Email Resent (Send #${sendCount})`,
-      actor: 'Spud The Piper (Admin)',
+      actor: getCurrentAdminAuditActor(),
+      source: 'admin',
       details: `Second / additional approval email (Send #${sendCount}) time-stamped and dispatched to ${existingBk.clientName} (${existingBk.clientEmail}) with £${existingBk.depositAmount || 100} PayPal deposit link and admin copy on ${formattedNow}.`,
       type: 'message_sent'
     };
@@ -3471,7 +3493,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: `audit-${Date.now()}`,
       timestamp: new Date().toISOString(),
       action: 'Booking Request Declined',
-      actor: 'Spud The Piper (Admin)',
+      actor: getCurrentAdminAuditActor(),
+      source: 'admin',
       details: reason ? `Reason: "${reason}"` : 'Declined availability in diary.',
       type: 'status_change'
     };
@@ -3518,7 +3541,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: `audit-${Date.now()}`,
       timestamp: new Date().toISOString(),
       action: 'Declined Request Reverted to Pending',
-      actor: currentUserRole === 'developer' ? 'Developer (Admin)' : 'Spud The Piper (Admin)',
+      actor: getCurrentAdminAuditActor(),
+      source: 'admin',
       details: 'Accidental decline reversed — booking returned to Pending Approval queue.',
       type: 'status_change'
     };
@@ -3559,7 +3583,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         id: `audit-${Date.now()}`,
         timestamp: nowIso,
         action: 'Reinstated & Approved (Accidental Decline Corrected)',
-        actor: currentUserRole === 'developer' ? 'Developer (Admin)' : 'Spud The Piper (Admin)',
+        actor: getCurrentAdminAuditActor(),
+        source: 'admin',
         details: sendApologyEmail
           ? `Booking reinstated, approved, added to calendar, and apology/confirmation email dispatched to ${existingBk.clientEmail}.${customNote ? ` Note: "${customNote}"` : ''}`
           : `Booking reinstated, approved, and added to calendar (no email sent).`,
