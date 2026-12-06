@@ -89,6 +89,10 @@ export const ADMIN_GUIDE_SECTIONS: GuideSection[] = [
         a: 'Use the "Confirm Externally" button on their booking request. It adds their date and time slot straight to your calendar, lets you record any payment already taken (or £0 if unpaid), calculates the outstanding balance, and optionally emails them a receipt or balance invoice.',
       },
       {
+        q: 'What if I accidentally declined a booking?',
+        a: 'Open the "Declined" tab in Booking Approvals & Deposits. Every declined booking has two recovery buttons: "Revert to Pending" (moves it back to Pending Approval) or "Approve & Send Apology Email" (immediately approves it, adds it to Spud\'s calendar, and emails the client a warm apology & confirmation).',
+      },
+      {
         q: 'What happens if I click "Decline Booking"?',
         a: 'The inquiry is marked declined, the client is politely notified by email, and the slot is kept free for other inquiries.',
       },

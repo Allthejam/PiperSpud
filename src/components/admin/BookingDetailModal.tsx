@@ -42,11 +42,13 @@ import {
   PoundSterling,
   Building2,
   Link2,
-  Check
+  Check,
+  RotateCcw
 } from 'lucide-react';
 import { BookingEvent, BookingAuditEntry, BookingMessage, HighlandDressOption } from '@/types/spud';
 import { ManualDepositModal } from '@/components/admin/ManualDepositModal';
 import { OutlookConfirmModal } from '@/components/admin/OutlookConfirmModal';
+import { ReinstateBookingModal } from '@/components/admin/ReinstateBookingModal';
 
 interface BookingDetailModalProps {
   booking: BookingEvent | null;
@@ -66,6 +68,7 @@ export const BookingDetailModal: React.FC<BookingDetailModalProps> = ({
     sendBookingMessage, 
     approveBooking, 
     rejectBooking, 
+    revertDeclinedBooking,
     markDepositPaid, 
     markRemainingBalancePaid,
     sendSevenDayReminder,
@@ -80,6 +83,7 @@ export const BookingDetailModal: React.FC<BookingDetailModalProps> = ({
   } = useApp();
 
   const [activeTab, setActiveTab] = useState<'overview' | 'pricing' | 'messages' | 'audit'>('overview');
+  const [isReinstateModalOpen, setIsReinstateModalOpen] = useState(false);
 
   const matchedService = React.useMemo(() => {
     if (!booking || !services || services.length === 0) return null;
@@ -1407,6 +1411,32 @@ export const BookingDetailModal: React.FC<BookingDetailModalProps> = ({
               </button>
             )}
 
+            {/* Declined / Cancelled recovery actions */}
+            {isCancelled && (
+              <>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await revertDeclinedBooking(booking.id);
+                    onClose();
+                  }}
+                  className="px-4 py-2.5 rounded-xl bg-amber-950/80 hover:bg-amber-900 text-amber-200 border border-amber-600/60 text-xs font-bold flex items-center gap-1.5 transition"
+                >
+                  <RotateCcw className="w-4 h-4 text-amber-400" />
+                  <span>Revert to Pending</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsReinstateModalOpen(true)}
+                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-green-600 hover:brightness-110 text-white font-extrabold text-xs uppercase tracking-wider shadow-lg flex items-center gap-1.5 transition"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>Approve &amp; Send Apology Email</span>
+                </button>
+              </>
+            )}
+
             {/* 1-Click Add to Google Calendar / Android */}
             <a
               href={getGoogleCalendarUrl(booking)}
@@ -1556,6 +1586,18 @@ export const BookingDetailModal: React.FC<BookingDetailModalProps> = ({
           onClose={() => setIsOutlookModalOpen(false)}
           onConfirmSuccess={() => {
             setIsOutlookModalOpen(false);
+          }}
+        />
+      )}
+
+      {/* Reinstate Declined Booking & Send Apology Email Modal */}
+      {isReinstateModalOpen && booking && (
+        <ReinstateBookingModal
+          booking={booking}
+          isOpen={isReinstateModalOpen}
+          onClose={() => {
+            setIsReinstateModalOpen(false);
+            onClose();
           }}
         />
       )}

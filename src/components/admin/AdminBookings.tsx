@@ -30,12 +30,14 @@ import {
   Send,
   Building2,
   Link2,
-  Check
+  Check,
+  RotateCcw
 } from 'lucide-react';
 import { BookingEvent, BookingStatus } from '@/types/spud';
 import { BookingDetailModal } from '@/components/admin/BookingDetailModal';
 import { ManualDepositModal } from '@/components/admin/ManualDepositModal';
 import { OutlookConfirmModal } from '@/components/admin/OutlookConfirmModal';
+import { ReinstateBookingModal } from '@/components/admin/ReinstateBookingModal';
 
 export const AdminBookings: React.FC = () => {
   const { 
@@ -43,6 +45,7 @@ export const AdminBookings: React.FC = () => {
     services,
     approveBooking, 
     rejectBooking, 
+    revertDeclinedBooking,
     deleteBooking, 
     markRemainingBalancePaid,
     sendSevenDayReminder,
@@ -59,6 +62,8 @@ export const AdminBookings: React.FC = () => {
   const [isManualDepositOpen, setIsManualDepositOpen] = useState(false);
   const [selectedBookingForOutlook, setSelectedBookingForOutlook] = useState<BookingEvent | null>(null);
   const [isOutlookModalOpen, setIsOutlookModalOpen] = useState(false);
+  const [selectedBookingForReinstate, setSelectedBookingForReinstate] = useState<BookingEvent | null>(null);
+  const [isReinstateModalOpen, setIsReinstateModalOpen] = useState(false);
   const [copiedBookingId, setCopiedBookingId] = useState<string | null>(null);
   const [actionFeedback, setActionFeedback] = useState<string>('');
 
@@ -695,6 +700,39 @@ export const AdminBookings: React.FC = () => {
                       </>
                     )}
 
+                    {isCancelled && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            await revertDeclinedBooking(bk.id);
+                            setActionFeedback(`↩️ ${bk.clientName}'s declined request has been reverted back to Pending Approval.`);
+                            setTimeout(() => setActionFeedback(''), 5000);
+                          }}
+                          className="px-3.5 py-2 rounded-xl bg-amber-950/80 hover:bg-amber-900 text-amber-200 border border-amber-600/60 text-xs font-bold shadow flex items-center gap-1.5 transition"
+                          title="Move this declined request back to Pending Approval"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
+                          <span>Revert to Pending</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedBookingForReinstate(bk);
+                            setIsReinstateModalOpen(true);
+                          }}
+                          className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-green-600 hover:brightness-110 text-white font-extrabold text-xs shadow flex items-center gap-1.5 transition"
+                          title="Approve booking, add to calendar, and send apology confirmation email"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>Approve &amp; Send Apology Email</span>
+                        </button>
+                      </>
+                    )}
+
                     <button
                       onClick={() => deleteBooking(bk.id)}
                       className="p-2 text-gray-400 hover:text-red-400 hover:bg-red-950/40 rounded-xl transition"
@@ -744,6 +782,18 @@ export const AdminBookings: React.FC = () => {
           onClose={() => {
             setIsOutlookModalOpen(false);
             setSelectedBookingForOutlook(null);
+          }}
+        />
+      )}
+
+      {/* Reinstate Declined Booking & Send Apology Email Modal */}
+      {isReinstateModalOpen && selectedBookingForReinstate && (
+        <ReinstateBookingModal
+          booking={selectedBookingForReinstate}
+          isOpen={isReinstateModalOpen}
+          onClose={() => {
+            setIsReinstateModalOpen(false);
+            setSelectedBookingForReinstate(null);
           }}
         />
       )}

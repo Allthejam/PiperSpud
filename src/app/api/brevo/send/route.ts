@@ -35,6 +35,7 @@ export async function POST(req: NextRequest) {
         | 'client_balance_reminder_1day'
         | 'balance_paid_receipt'
         | 'till_receipt'
+        | 'booking_reinstated_apology'
         | 'custom';
       booking?: BookingEvent;
       tillCharge?: any;
@@ -770,6 +771,82 @@ export async function POST(req: NextRequest) {
         </div>
       `;
     }
+    // ================= 11a. Booking Reinstated & Apology Email (Accidental Decline Recovery) =================
+    else if (type === 'booking_reinstated_apology' && booking) {
+      recipientEmail = booking.clientEmail;
+      recipientName = booking.clientName;
+      const formattedDate = formatEventDate(booking.date);
+      subject = `Apologies & Confirmation: Your Booking Is Approved & In Spud's Calendar — ${booking.eventType} (${formattedDate})`;
+
+      htmlContent = `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 620px; margin: 0 auto; background-color: #0d1527; color: #f8fafc; padding: 32px 24px; border-radius: 16px; border: 1px solid #c5a059;">
+          <div style="text-align: center; border-bottom: 1px solid #1e293b; padding-bottom: 20px; margin-bottom: 24px;">
+            <h1 style="color: #c5a059; margin: 0; font-size: 26px; font-family: Georgia, serif; letter-spacing: 0.5px;">Spud The Piper</h1>
+            <p style="color: #34d399; margin: 8px 0 0 0; font-size: 13px; letter-spacing: 1px; text-transform: uppercase; font-weight: bold;">✓ Booking Approved &amp; Added to Calendar</p>
+          </div>
+
+          <div style="background-color: #131d33; padding: 24px; border-radius: 12px; border: 1px solid #1e293b; margin-bottom: 24px;">
+            <p style="font-size: 15px; line-height: 1.6; margin-top: 0;">
+              Dear <strong style="color: #c5a059;">${booking.clientName}</strong>,
+            </p>
+            <p style="font-size: 14px; line-height: 1.7; color: #e2e8f0;">
+              Please accept our sincere apologies for any confusion! An accidental button press in our new booking system briefly marked your booking request as declined in error.
+            </p>
+            <div style="background-color: #064e3b; border: 1px solid #10b981; border-radius: 10px; padding: 14px 16px; margin: 18px 0;">
+              <p style="margin: 0; font-size: 14px; color: #ecfdf5; font-weight: bold;">
+                ✓ Please rest assured — your booking has been officially APPROVED and added to Spud's calendar!
+              </p>
+            </div>
+            ${finalMessageContent ? `
+            <div style="background-color: #0b1120; border-radius: 10px; padding: 14px 16px; margin: 16px 0; border-left: 3px solid #c5a059;">
+              <p style="margin: 0 0 4px 0; font-size: 11px; text-transform: uppercase; color: #c5a059; font-weight: bold;">Personal Note from Spud's Team:</p>
+              <p style="margin: 0; font-size: 13px; color: #e2e8f0; white-space: pre-wrap; line-height: 1.6;">${finalMessageContent}</p>
+            </div>
+            ` : ''}
+
+            <div style="background-color: #0b1120; border-radius: 10px; padding: 16px; margin: 18px 0; border: 1px solid #1e293b;">
+              <p style="margin: 0 0 10px 0; font-size: 12px; text-transform: uppercase; color: #c5a059; font-weight: bold; letter-spacing: 0.5px;">Confirmed Calendar Details</p>
+              <table style="width: 100%; border-collapse: collapse; font-size: 13px; color: #cbd5e1;">
+                <tr>
+                  <td style="padding: 5px 0; color: #94a3b8; width: 38%;">Event:</td>
+                  <td style="padding: 5px 0; color: #ffffff; font-weight: bold;">${booking.eventType}</td>
+                </tr>
+                <tr>
+                  <td style="padding: 5px 0; color: #94a3b8;">Date:</td>
+                  <td style="padding: 5px 0; color: #ffffff; font-weight: bold;">${formattedDate}</td>
+                </tr>
+                <tr>
+                  <td style="padding: 5px 0; color: #94a3b8;">Time Slot:</td>
+                  <td style="padding: 5px 0; color: #ffffff; font-weight: bold;">${booking.timeSlot || 'As agreed'}</td>
+                </tr>
+                <tr>
+                  <td style="padding: 5px 0; color: #94a3b8;">Venue:</td>
+                  <td style="padding: 5px 0; color: #ffffff; font-weight: bold;">${booking.venueName || 'As agreed'}${booking.venuePostcode ? ` (${booking.venuePostcode})` : ''}</td>
+                </tr>
+              </table>
+            </div>
+
+            ${paypalLink ? `
+            <div style="text-align: center; margin: 24px 0 12px 0;">
+              <p style="font-size: 13px; color: #cbd5e1; margin-bottom: 14px;">If you still need to settle your booking deposit online, you can use your secure payment link below:</p>
+              <a href="${paypalLink}" target="_blank" style="background: linear-gradient(135deg, #c5a059 0%, #dfb76c 100%); color: #0b1120; font-weight: bold; font-size: 14px; text-decoration: none; padding: 13px 26px; border-radius: 8px; display: inline-block; text-transform: uppercase; letter-spacing: 0.5px;">
+                Pay Booking Deposit Online
+              </a>
+            </div>
+            ` : `
+            <p style="font-size: 13px; line-height: 1.6; color: #cbd5e1; margin-bottom: 0;">
+              Everything is now safely in Spud's diary and we are looking forward to piping at your occasion. If you have any questions at all, simply reply to this email or give Spud a ring anytime.
+            </p>
+            `}
+          </div>
+
+          <div style="text-align: center; font-size: 12px; color: #94a3b8; line-height: 1.6;">
+            <p style="margin: 0 0 4px 0;"><strong style="color: #ffffff;">Callum "Spud" Fraser (Spud the Piper)</strong> • Scottish Highlands &amp; Worldwide</p>
+            <p style="margin: 0 0 4px 0;">📞 Phone / WhatsApp: <a href="tel:07793491367" style="color: #c5a059; text-decoration: none;">07793 491367</a> • 🌐 <a href="https://spudthepiper.com" style="color: #c5a059; text-decoration: none;">spudthepiper.com</a></p>
+          </div>
+        </div>
+      `;
+    }
     // ================= 11. New Booking Enquiry Alert to Spud =================
     else if (booking) {
       recipientEmail = adminAlertEmail;
@@ -810,6 +887,7 @@ export async function POST(req: NextRequest) {
         type === 'balance_paid_receipt' ||
         type === 'till_receipt' ||
         type === 'booking_approved' ||
+        type === 'booking_reinstated_apology' ||
         type === 'booking_created' ||
         type === 'client_balance_reminder_7day' ||
         type === 'client_balance_reminder_1day' ||

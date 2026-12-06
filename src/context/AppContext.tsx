@@ -152,6 +152,11 @@ interface AppContextType {
   approveBooking: (id: string, customOptions?: { note?: string; updates?: Partial<BookingEvent> }) => void;
   resendApprovalEmail: (idOrBooking: string | BookingEvent) => Promise<{ success: boolean; error?: string; sendCount?: number }>;
   rejectBooking: (id: string, reason?: string, sendEmail?: boolean) => void;
+  revertDeclinedBooking: (id: string) => Promise<void>;
+  reinstateAndApproveBooking: (
+    id: string,
+    options?: { sendApologyEmail?: boolean; includePaymentLink?: boolean; customNote?: string }
+  ) => Promise<{ success: boolean; emailSent: boolean }>;
   markDepositPaid: (id: string, paypalOrderId?: string, options?: { method?: string; notes?: string; depositAmount?: number; sendEmail?: boolean }) => Promise<void>;
   markRemainingBalancePaid: (id: string, options?: { transactionId?: string; method?: string; notes?: string }) => Promise<void>;
   sendSevenDayReminder: (id: string) => Promise<{ success: boolean; error?: string }>;
@@ -3505,6 +3510,108 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const revertDeclinedBooking = async (id: string) => {
+    const existingBk = (bookings || []).find(b => b.id === id);
+    if (!existingBk) return;
+
+    const auditEntry: BookingAuditEntry = {
+      id: `audit-${Date.now()}`,
+      timestamp: new Date().toISOString(),
+      action: 'Declined Request Reverted to Pending',
+      actor: currentUserRole === 'developer' ? 'Developer (Admin)' : 'Spud The Piper (Admin)',
+      details: 'Accidental decline reversed — booking returned to Pending Approval queue.',
+      type: 'status_change'
+    };
+
+    const currentAudit = existingBk.auditTrail || [];
+    const updatedBooking: BookingEvent = {
+      ...existingBk,
+      status: 'pending' as BookingStatus,
+      declineReason: undefined,
+      auditTrail: [auditEntry, ...currentAudit]
+    };
+
+    setBookings(prev => prev.map(b => b.id === id ? updatedBooking : b));
+    await syncToFirestore('bookings', id, JSON.parse(JSON.stringify(updatedBooking)));
+
+    addNotification({
+      type: 'booking_request',
+      title: 'Declined Booking Reverted to Pending',
+      message: `${existingBk.clientName} (${existingBk.date}) has been moved back to Pending Approval.`,
+      actionUrl: '/admin/bookings'
+    });
+  };
+
+  const reinstateAndApproveBooking = async (
+    id: string,
+    options?: { sendApologyEmail?: boolean; includePaymentLink?: boolean; customNote?: string }
+  ): Promise<{ success: boolean; emailSent: boolean }> => {
+    const existingBk = (bookings || []).find(b => b.id === id);
+    if (!existingBk) return { success: false, emailSent: false };
+
+    const sendApologyEmail = options?.sendApologyEmail !== false;
+    const includePaymentLink = Boolean(options?.includePaymentLink);
+    const customNote = (options?.customNote || '').trim();
+
+    const nowIso = new Date().toISOString();
+    const auditEntries: BookingAuditEntry[] = [
+      {
+        id: `audit-${Date.now()}`,
+        timestamp: nowIso,
+        action: 'Reinstated & Approved (Accidental Decline Corrected)',
+        actor: currentUserRole === 'developer' ? 'Developer (Admin)' : 'Spud The Piper (Admin)',
+        details: sendApologyEmail
+          ? `Booking reinstated, approved, added to calendar, and apology/confirmation email dispatched to ${existingBk.clientEmail}.${customNote ? ` Note: "${customNote}"` : ''}`
+          : `Booking reinstated, approved, and added to calendar (no email sent).`,
+        type: 'status_change'
+      }
+    ];
+
+    const currentAudit = existingBk.auditTrail || [];
+    const updatedBooking: BookingEvent = {
+      ...existingBk,
+      status: 'approved' as BookingStatus,
+      declineReason: undefined,
+      brevoEmailSent: sendApologyEmail ? true : existingBk.brevoEmailSent,
+      auditTrail: [...auditEntries, ...currentAudit]
+    };
+
+    setBookings(prev => prev.map(b => b.id === id ? updatedBooking : b));
+    await syncToFirestore('bookings', id, JSON.parse(JSON.stringify(updatedBooking)));
+
+    let emailSent = false;
+    if (sendApologyEmail && existingBk.clientEmail && typeof window !== 'undefined') {
+      try {
+        const origin = window.location.origin || 'https://spudthepiper.com';
+        const paymentUrl = includePaymentLink ? `${origin}/pay?id=${encodeURIComponent(existingBk.id)}` : undefined;
+        const res = await fetch('/api/brevo/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            type: 'booking_reinstated_apology',
+            booking: updatedBooking,
+            paypalLink: paymentUrl,
+            replyMessage: customNote || undefined,
+          })
+        });
+        emailSent = res.ok;
+      } catch (err) {
+        console.warn('Brevo apology & reinstatement email warning:', err);
+      }
+    }
+
+    addNotification({
+      type: 'booking_request',
+      title: 'Booking Reinstated & Approved',
+      message: sendApologyEmail
+        ? `${existingBk.clientName} (${existingBk.date}) is now approved, added to the calendar, and sent an apology & confirmation email.`
+        : `${existingBk.clientName} (${existingBk.date}) is now approved and added to the calendar.`,
+      actionUrl: '/admin/bookings'
+    });
+
+    return { success: true, emailSent };
+  };
+
   const markDepositPaid = async (
     id: string, 
     paypalOrderId: string = `TX-${Date.now().toString().slice(-6)}`,
@@ -6647,6 +6754,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       approveBooking,
       resendApprovalEmail,
       rejectBooking,
+      revertDeclinedBooking,
+      reinstateAndApproveBooking,
       markDepositPaid,
       markRemainingBalancePaid,
       sendSevenDayReminder,
