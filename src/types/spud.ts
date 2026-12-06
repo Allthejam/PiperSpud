@@ -478,6 +478,15 @@ export interface AdminDeviceSession {
   lastActiveAt: string;
 }
 
+export interface UserActivityLogEntry {
+  id: string;
+  timestamp: string;
+  category: 'auth' | 'booking' | 'pricing' | 'content' | 'messages' | 'security' | 'system';
+  action: string;
+  summary?: string;
+  device?: string;
+}
+
 export interface UserRecord {
   id: string;
   uid?: string;
@@ -494,6 +503,7 @@ export interface UserRecord {
   permissions: UserPermissions;
   activeDevices?: AdminDeviceSession[];
   revokedDeviceIds?: string[];
+  activityLog?: UserActivityLogEntry[];
 }
 
 export type AdminUserRecord = UserRecord;

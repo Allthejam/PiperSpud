@@ -36,9 +36,11 @@ import {
   Tablet,
   Monitor,
   LogOut,
-  ExternalLink
+  ExternalLink,
+  History,
+  Search
 } from 'lucide-react';
-import { UserRecord, UserPermissions, UserRole, ModuleAccessLevel, ModulePermissions } from '@/types/spud';
+import { UserRecord, UserPermissions, UserRole, ModuleAccessLevel, ModulePermissions, UserActivityLogEntry } from '@/types/spud';
 import { ALL_ADMIN_MODULES, defaultPermissions } from '@/lib/initialData';
 import { uploadToStorage } from '@/lib/firebase';
 
@@ -62,6 +64,28 @@ export const AdminSecurityControl: React.FC = () => {
   } = useApp();
 
   const [isRevokingAll, setIsRevokingAll] = useState(false);
+  const [auditModalUserId, setAuditModalUserId] = useState<string | null>(null);
+  const [auditCategoryFilter, setAuditCategoryFilter] = useState<'all' | UserActivityLogEntry['category']>('all');
+  const [auditSearchQuery, setAuditSearchQuery] = useState('');
+
+  const auditModalUser = useMemo(
+    () => (users || []).find((u) => u && u.id === auditModalUserId) || null,
+    [users, auditModalUserId]
+  );
+
+  const filteredAuditEntries = useMemo(() => {
+    const entries = auditModalUser?.activityLog || [];
+    const q = auditSearchQuery.toLowerCase().trim();
+    return entries.filter((entry) => {
+      if (!entry) return false;
+      if (auditCategoryFilter !== 'all' && entry.category !== auditCategoryFilter) return false;
+      if (q) {
+        const hay = `${entry.action || ''} ${entry.summary || ''} ${entry.device || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [auditModalUser, auditCategoryFilter, auditSearchQuery]);
 
   // Flatten all active device sessions across every user record
   const allActiveDevices = useMemo(() => {
@@ -923,6 +947,25 @@ export const AdminSecurityControl: React.FC = () => {
                       </button>
 
                       <button
+                        type="button"
+                        onClick={() => {
+                          setAuditCategoryFilter('all');
+                          setAuditSearchQuery('');
+                          setAuditModalUserId(user.id);
+                        }}
+                        className="p-2 rounded-xl bg-indigo-950/70 hover:bg-indigo-900 text-indigo-200 border border-indigo-600/60 text-xs font-bold flex items-center gap-1.5 transition"
+                        title="View silent security & activity audit log for this user"
+                      >
+                        <History className="w-3.5 h-3.5 text-indigo-300" />
+                        <span>See Audit</span>
+                        {(user.activityLog?.length || 0) > 0 && (
+                          <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded-full bg-indigo-500/30 text-indigo-200 border border-indigo-400/40">
+                            {user.activityLog?.length}
+                          </span>
+                        )}
+                      </button>
+
+                      <button
                         onClick={() => handleOpenAvatarModal(user)}
                         className="p-2 rounded-xl bg-tartan-navy hover:bg-slate-700 text-gray-300 border border-tartan-border text-xs font-semibold flex items-center gap-1.5 transition"
                         title="Upload photo or set avatar image"
@@ -1254,6 +1297,177 @@ export const AdminSecurityControl: React.FC = () => {
                 className="px-4 py-2 rounded-xl bg-gold-gradient text-tartan-dark text-xs font-extrabold shadow-lg hover:shadow-yellow-500/20 transition active:scale-95 disabled:opacity-50"
               >
                 Save Avatar to Firestore
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Per-User Silent Security & Activity Audit Modal */}
+      {auditModalUser && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150"
+          onClick={() => setAuditModalUserId(null)}
+        >
+          <div
+            className="bg-tartan-card border-2 border-indigo-500/50 rounded-3xl max-w-2xl w-full max-h-[88vh] flex flex-col shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="p-5 sm:p-6 bg-gradient-to-r from-indigo-950/70 via-tartan-navy to-tartan-card border-b border-tartan-border flex items-start justify-between gap-3 shrink-0">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-indigo-500/20 border border-indigo-400/40 text-indigo-300 flex items-center justify-center shrink-0">
+                  <History className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-lg font-bold text-white font-serif">
+                      Security Audit Log — {auditModalUser.displayName || auditModalUser.name || auditModalUser.email}
+                    </h3>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-950 text-indigo-200 border border-indigo-600/60">
+                      {(auditModalUser.activityLog || []).length} Events
+                    </span>
+                  </div>
+                  <p className="text-xs text-gray-300 mt-0.5">
+                    {auditModalUser.email} • Silent security log of logins, logouts, approvals, declines, pricing &amp; content changes (no notifications sent).
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAuditModalUserId(null)}
+                className="p-1.5 rounded-lg bg-tartan-dark hover:bg-slate-800 text-gray-400 hover:text-white transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Filters & Search */}
+            <div className="px-5 sm:px-6 py-3.5 bg-tartan-dark/80 border-b border-tartan-border space-y-2.5 shrink-0">
+              <div className="relative">
+                <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={auditSearchQuery}
+                  onChange={(e) => setAuditSearchQuery(e.target.value)}
+                  placeholder="Search audit (e.g. 'declined', 'approved', 'signed in', 'blog', 'price', client name)..."
+                  className="w-full bg-tartan-navy border border-tartan-border rounded-xl pl-10 pr-4 py-2 text-xs text-white placeholder-gray-400 focus:outline-none focus:border-tartan-gold"
+                />
+              </div>
+
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {(
+                  [
+                    { id: 'all', label: 'All' },
+                    { id: 'auth', label: 'Logins / Out' },
+                    { id: 'booking', label: 'Bookings' },
+                    { id: 'pricing', label: 'Pricing' },
+                    { id: 'content', label: 'Blog & Content' },
+                    { id: 'messages', label: 'Messages' },
+                    { id: 'security', label: 'Security' },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setAuditCategoryFilter(tab.id)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                      auditCategoryFilter === tab.id
+                        ? 'bg-gold-gradient text-tartan-dark shadow'
+                        : 'bg-tartan-navy text-gray-300 hover:text-white border border-tartan-border'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Audit Log Timeline */}
+            <div className="flex-1 overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-2.5">
+              {filteredAuditEntries.length === 0 ? (
+                <div className="text-center py-10 text-xs text-gray-400 bg-tartan-dark/60 rounded-2xl border border-tartan-border/60 space-y-1">
+                  <p className="font-semibold text-gray-300">No audit events recorded yet for this filter.</p>
+                  <p className="text-[11px] text-gray-500">
+                    All future logins, logouts, approvals, declines, price edits, and blog updates will appear here automatically with exact timestamps.
+                  </p>
+                </div>
+              ) : (
+                filteredAuditEntries.map((entry) => {
+                  const isDanger =
+                    entry.action.toLowerCase().includes('declined') ||
+                    entry.action.toLowerCase().includes('deleted') ||
+                    entry.action.toLowerCase().includes('signed out');
+
+                  const catStyle: Record<string, string> = {
+                    auth: 'bg-sky-950/90 text-sky-300 border-sky-700/60',
+                    booking: isDanger
+                      ? 'bg-red-950/90 text-red-300 border-red-700/60'
+                      : 'bg-emerald-950/90 text-emerald-300 border-emerald-700/60',
+                    pricing: 'bg-amber-950/90 text-amber-300 border-amber-700/60',
+                    content: 'bg-purple-950/90 text-purple-300 border-purple-700/60',
+                    messages: 'bg-blue-950/90 text-blue-300 border-blue-700/60',
+                    security: 'bg-rose-950/90 text-rose-300 border-rose-700/60',
+                    system: 'bg-slate-800 text-gray-300 border-slate-700',
+                  };
+
+                  return (
+                    <div
+                      key={entry.id}
+                      className={`p-3.5 rounded-2xl border text-xs space-y-1 ${
+                        isDanger
+                          ? 'bg-red-950/20 border-red-800/60'
+                          : 'bg-tartan-dark/80 border-tartan-border/70'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span
+                            className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+                              catStyle[entry.category] || catStyle.system
+                            }`}
+                          >
+                            {entry.category}
+                          </span>
+                          <span className={`font-bold ${isDanger ? 'text-red-300' : 'text-white'}`}>
+                            {entry.action}
+                          </span>
+                        </div>
+                        <span className="text-[10px] text-gray-400 font-mono">
+                          {new Date(entry.timestamp).toLocaleString('en-GB', {
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            second: '2-digit',
+                          })}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 flex-wrap text-[11px] text-gray-300">
+                        <span>{entry.summary || '—'}</span>
+                        {entry.device && (
+                          <span className="text-[10px] text-gray-500">{entry.device}</span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="p-4 bg-tartan-dark/95 border-t border-tartan-border flex items-center justify-between gap-3 shrink-0">
+              <span className="text-[11px] text-gray-400">
+                Showing {filteredAuditEntries.length} of {(auditModalUser.activityLog || []).length} recorded events (latest 200 stored per user)
+              </span>
+              <button
+                type="button"
+                onClick={() => setAuditModalUserId(null)}
+                className="px-4 py-2 rounded-xl bg-tartan-navy hover:bg-slate-700 text-white text-xs font-bold border border-tartan-border transition"
+              >
+                Close Audit
               </button>
             </div>
           </div>

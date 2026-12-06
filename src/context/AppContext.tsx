@@ -25,6 +25,7 @@ import {
   UserRecord,
   UserPermissions,
   AdminDeviceSession,
+  UserActivityLogEntry,
   FaqItem,
   GalleryItem,
   PricingConfig,
@@ -118,6 +119,12 @@ interface AppContextType {
   currentDeviceId: string;
   revokeDeviceSession: (userId: string, deviceId: string) => Promise<void>;
   revokeAllOtherDevices: () => Promise<number>;
+  logUserActivity: (
+    category: UserActivityLogEntry['category'],
+    action: string,
+    summary?: string,
+    overrideEmail?: string
+  ) => void;
 
   // Services Management
   services: ServicePackage[];
@@ -1956,6 +1963,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               // Merge activeDevices, revokedDeviceIds, latest lastActive, avatarUrl, and online status from all duplicates
               const mergedDevicesMap = new Map<string, AdminDeviceSession>();
               const mergedRevoked = new Set<string>();
+              const mergedActivityMap = new Map<string, UserActivityLogEntry>();
 
               sorted.forEach((dup) => {
                 if (dup.isOnline) {
@@ -1976,11 +1984,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                   }
                 });
                 (dup.revokedDeviceIds || []).forEach((rid) => mergedRevoked.add(rid));
+                (dup.activityLog || []).forEach((entry) => {
+                  if (entry?.id) mergedActivityMap.set(entry.id, entry);
+                });
               });
 
               winner.activeDevices = Array.from(mergedDevicesMap.values());
               if (mergedRevoked.size > 0) {
                 winner.revokedDeviceIds = Array.from(mergedRevoked);
+              }
+              if (mergedActivityMap.size > 0) {
+                winner.activityLog = Array.from(mergedActivityMap.values())
+                  .sort((a, b) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime())
+                  .slice(0, 200);
               }
 
               dedupedUsers.push(winner);
@@ -2898,6 +2914,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setFirebaseUser(cred.user);
       setIsLegacyAdminLoggedIn(true);
       if (typeof window !== 'undefined') localStorage.setItem(`${LOCAL_STORAGE_PREFIX}admin`, 'true');
+      logUserActivity('auth', 'Signed In (Email & Password)', `Logged in via Email (${userEmail || cred.user.email})`, userEmail || cred.user.email || undefined);
       return { success: true };
     } catch (err: any) {
       let msg = 'Invalid credentials or login error.';
@@ -2924,6 +2941,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setFirebaseUser(cred.user);
       setIsLegacyAdminLoggedIn(true);
       if (typeof window !== 'undefined') localStorage.setItem(`${LOCAL_STORAGE_PREFIX}admin`, 'true');
+      logUserActivity('auth', 'Registered Account', `Registered via Email (${cleanEmail})`, cleanEmail);
       return { success: true };
     } catch (err: any) {
       let msg = 'Registration failed.';
@@ -2963,6 +2981,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setFirebaseUser(cred.user);
       setIsLegacyAdminLoggedIn(true);
       if (typeof window !== 'undefined') localStorage.setItem(`${LOCAL_STORAGE_PREFIX}admin`, 'true');
+      logUserActivity('auth', 'Signed In (Google)', `Logged in via Google (${userEmail || cred.user.email})`, userEmail || cred.user.email || undefined);
       return { success: true };
     } catch (err: any) {
       if (err.code === 'auth/popup-closed-by-user') {
@@ -2995,6 +3014,52 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return { success: false, error: msg };
     }
   };
+
+  // Silent Security Activity Logger (no notifications — purely for per-user Security Audit)
+  const logUserActivity = useCallback(
+    (
+      category: UserActivityLogEntry['category'],
+      action: string,
+      summary?: string,
+      overrideEmail?: string
+    ) => {
+      const cleanEmail = (overrideEmail || firebaseUser?.email || '').toLowerCase().trim();
+      if (!cleanEmail) return;
+
+      const deviceInfo = parseClientDeviceInfo();
+      const entry: UserActivityLogEntry = {
+        id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        timestamp: new Date().toISOString(),
+        category,
+        action,
+        ...(summary ? { summary } : {}),
+        device: deviceInfo.deviceLabel,
+      };
+
+      const matchedUser = (usersRef.current || []).find(
+        (u) => u && u.email && u.email.toLowerCase().trim() === cleanEmail
+      );
+      const targetId = matchedUser?.id || `user_${cleanEmail.replace(/[^a-zA-Z0-9]/g, '_')}`;
+      const nextLog = [entry, ...(matchedUser?.activityLog || [])].slice(0, 200);
+
+      setUsers((prev) =>
+        prev.map((u) =>
+          u && (u.id === targetId || (u.email || '').toLowerCase().trim() === cleanEmail)
+            ? { ...u, activityLog: nextLog }
+            : u
+        )
+      );
+
+      if (db) {
+        setDoc(
+          doc(db, 'users', targetId),
+          { activityLog: JSON.parse(JSON.stringify(nextLog)) },
+          { merge: true }
+        ).catch((err) => console.warn('Silent user activity log warning:', err));
+      }
+    },
+    [firebaseUser?.email, parseClientDeviceInfo]
+  );
 
   const loginAdmin = async (_pass: string): Promise<boolean> => {
     // Shared quick passcode login has been disabled for security & individual audit trail accountability.
@@ -3037,6 +3102,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       message: `Remote sign-out sent to device (${deviceId}) for ${targetUser.displayName || targetUser.email}.`,
       actionUrl: '/admin'
     });
+    logUserActivity('security', 'Remotely Signed Out Device', `${targetUser.displayName || targetUser.email} (${deviceId})`);
   };
 
   const revokeAllOtherDevices = async (): Promise<number> => {
@@ -3194,11 +3260,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           const remainingDevices = (existingUser?.activeDevices || []).filter(
             (d) => d && d.deviceId !== currentDeviceId
           );
+          const deviceInfo = parseClientDeviceInfo();
+          const logoutEntry: UserActivityLogEntry = {
+            id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            timestamp: new Date().toISOString(),
+            category: 'auth',
+            action: 'Signed Out',
+            summary: `Signed out from ${deviceInfo.deviceLabel}`,
+            device: deviceInfo.deviceLabel,
+          };
+          const nextLog = [logoutEntry, ...(existingUser?.activityLog || [])].slice(0, 200);
           await setDoc(doc(db, 'users', targetId), {
             isOnline: remainingDevices.length > 0,
             status: remainingDevices.length > 0 ? 'online' : 'offline',
             lastActive: new Date().toISOString(),
-            activeDevices: remainingDevices
+            activeDevices: remainingDevices,
+            activityLog: JSON.parse(JSON.stringify(nextLog))
           }, { merge: true });
         } catch (e) {
           console.warn('Could not set user offline in Firestore on logout:', e);
@@ -3356,6 +3433,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         console.warn('Firestore createService warning:', e);
       }
     }
+    logUserActivity('pricing', 'Created Service Package', `${newService.title}${newService.basePrice !== undefined ? ` (£${newService.basePrice})` : ''}`);
     addNotification({
       type: 'system',
       title: 'New Service Created',
@@ -3380,6 +3458,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         console.warn('Firestore updateService warning:', e);
       }
     }
+    const updatedSrv = updated.find(s => s.id === id);
+    logUserActivity('pricing', 'Updated Service / Price', `${updatedSrv?.title || id}${updates.basePrice !== undefined ? ` (£${updates.basePrice})` : ''}`);
     addNotification({
       type: 'system',
       title: 'Service Updated',
@@ -3401,6 +3481,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         console.warn('Firestore deleteService warning:', e);
       }
     }
+    logUserActivity('pricing', 'Deleted Service Package', `Service #${id}`);
     addNotification({
       type: 'system',
       title: 'Service Removed',
@@ -3491,6 +3572,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
     if (targetBooking) {
       await syncToFirestore('bookings', id, targetBooking);
+      const bkRef = targetBooking as BookingEvent;
+      logUserActivity(
+        'booking',
+        updates.estimatedPrice !== undefined || updates.basePackagePrice !== undefined
+          ? 'Updated Booking Price / Details'
+          : 'Updated Booking',
+        `${bkRef.clientName} (${bkRef.date})${updates.estimatedPrice !== undefined ? ` — £${updates.estimatedPrice}` : ''}`
+      );
     }
   };
 
@@ -3595,6 +3684,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     if (updatedBooking) {
       await syncToFirestore('bookings', id, updatedBooking);
+      logUserActivity('messages', 'Sent Booking Email to Client', `${bk.clientName} (${bk.date})`);
     }
 
     // Send actual transactional email via Brevo
@@ -3658,6 +3748,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setBookings(prev => prev.map(b => b.id === id ? updatedBooking : b));
     await syncToFirestore('bookings', id, updatedBooking);
+    logUserActivity('booking', 'Approved Booking', `${existingBk.clientName} (${existingBk.date}) — £${existingBk.estimatedPrice || 0}`);
 
     // Dispatch live transactional email via Brevo
     try {
@@ -3748,6 +3839,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setBookings(prev => prev.map(b => b.id === id ? updatedBooking : b));
     await syncToFirestore('bookings', id, updatedBooking);
+    logUserActivity('booking', 'Resent Approval Email', `${existingBk.clientName} (${existingBk.date}) — Send #${sendCount}`);
 
     // Keep activeBrevoEmail preview in sync if currently open
     setActiveBrevoEmail(prev => {
@@ -3820,6 +3912,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setBookings(prev => prev.map(b => b.id === id ? updatedBooking : b));
     await syncToFirestore('bookings', id, updatedBooking);
+    logUserActivity('booking', 'Declined Booking', `${existingBk.clientName} (${existingBk.date})${reason ? ` — "${reason}"` : ''}`);
 
     if (sendEmail && reason) {
       try {
@@ -3868,6 +3961,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setBookings(prev => prev.map(b => b.id === id ? updatedBooking : b));
     await syncToFirestore('bookings', id, JSON.parse(JSON.stringify(updatedBooking)));
+    logUserActivity('booking', 'Reverted Declined Booking to Pending', `${existingBk.clientName} (${existingBk.date})`);
 
     addNotification({
       type: 'booking_request',
@@ -3914,6 +4008,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setBookings(prev => prev.map(b => b.id === id ? updatedBooking : b));
     await syncToFirestore('bookings', id, JSON.parse(JSON.stringify(updatedBooking)));
+    logUserActivity('booking', 'Reinstated & Approved Declined Booking', `${existingBk.clientName} (${existingBk.date})`);
 
     let emailSent = false;
     if (sendApologyEmail && existingBk.clientEmail && typeof window !== 'undefined') {
@@ -4015,6 +4110,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setBookings(prev => prev.map(b => b.id === id ? updatedBooking : b));
     await syncToFirestore('bookings', id, updatedBooking);
+    logUserActivity('booking', 'Recorded Deposit Paid', `${existingBk.clientName} (${existingBk.date}) — £${depositAmt} via ${method}`);
 
     // Dispatch live deposit confirmation email to client via Brevo with payment link for remainder (unless explicitly opted out)
     if (options?.sendEmail !== false) {
@@ -4088,6 +4184,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setBookings(prev => prev.map(b => b.id === id ? updatedBooking : b));
     await syncToFirestore('bookings', id, updatedBooking);
+    logUserActivity('booking', 'Marked Remaining Balance Paid', `${existingBk.clientName} (${existingBk.date}) — £${remainingAmt} via ${method}`);
 
     // Dispatch full settlement receipt email to client via Brevo
     try {
@@ -4153,6 +4250,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setBookings(prev => prev.map(b => b.id === id ? updatedBooking : b));
     await syncToFirestore('bookings', id, updatedBooking);
+    logUserActivity('booking', 'Sent 7-Day Balance Reminder', `${existingBk.clientName} (${existingBk.date})`);
 
     // Dispatch Brevo email to client if balance is unpaid
     if (!existingBk.remainingBalancePaid && remainingAmt > 0) {
@@ -4305,6 +4403,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const deleteBooking = async (id: string) => {
     setBookings(prev => prev.filter(b => b.id !== id));
     await deleteFromFirestore('bookings', id);
+    logUserActivity('booking', 'Deleted Booking', `Booking #${id}`);
   };
 
   // Google Calendar Live Sync handlers
@@ -5326,6 +5425,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (sessionId && db) {
       setDoc(doc(db, 'chat_sessions', sessionId), JSON.parse(JSON.stringify(resolvedSessionPayload)), { merge: true }).catch(e => console.warn(e));
     }
+    logUserActivity('messages', 'Resolved Live Chat', `${resolvedSessionPayload.visitorName} (${sessionId})`);
 
     addNotification({
       type: 'system',
@@ -5798,6 +5898,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         console.warn('Firestore updateTravelConfig warning:', e);
       }
     }
+    logUserActivity('pricing', 'Updated Travel Expenses Settings', `Free radius: ${updated.freeRadiusMiles}mi`);
     addNotification({
       type: 'system',
       title: 'Travel & Expenses Config Saved',
@@ -5820,6 +5921,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         console.warn('Firestore updatePricingConfig warning:', e);
       }
     }
+    logUserActivity('pricing', 'Updated Public Pricing / POA Mode', updated.hidePrices ? 'POA (Prices Hidden)' : 'Public Fixed Prices');
     addNotification({
       type: 'system',
       title: updated.hidePrices ? 'Price on Application (POA) Mode Enabled' : 'Public Fixed Prices Mode Enabled',
@@ -6834,6 +6936,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
 
     await syncToFirestore('blog_posts', id, newPost);
+    logUserActivity('content', 'Published Blog Story', newPost.title);
     addNotification({
       type: 'system',
       title: 'New Story Published to Spud\'s Blog',
@@ -6862,6 +6965,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
 
     await syncToFirestore('blog_posts', id, targetPost);
+    logUserActivity('content', 'Edited Blog Story', targetPost.title || id);
     return true;
   };
 
@@ -7073,6 +7177,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       currentDeviceId,
       revokeDeviceSession,
       revokeAllOtherDevices,
+      logUserActivity,
       services,
       createService,
       updateService,
