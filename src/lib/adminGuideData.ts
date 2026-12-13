@@ -449,9 +449,10 @@ export const ADMIN_GUIDE_SECTIONS: GuideSection[] = [
     targetTab: 'security',
     steps: [
       {
-        title: 'Step 1: Sign in with 1-Click Google or Email',
+        title: 'Step 1: 2-Stage Sign-In (Google / Email + Personal 4-Digit PIN)',
         description:
-          'Whenever you open `/admin`, click "Sign in with Google" (using your piperspud@gmail.com account) or enter your email & password.',
+          'Whenever you open /admin, first sign in with your Google account or email & password, then enter your personal 4-digit Security PIN on the keypad. You can change your 4-digit PIN anytime inside "Admin Team & Security" → "Change My PIN".',
+        tip: 'If you step away for 30 minutes, a popup warns you with a 30-second countdown. Click "Stay Logged In" to continue — otherwise you are safely returned to the main website and will need your 4-digit PIN to re-enter.',
       },
       {
         title: 'Step 2: Check Active Logged-In Devices & Remote Sign-Out',

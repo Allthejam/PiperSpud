@@ -60,10 +60,20 @@ export const AdminSecurityControl: React.FC = () => {
     currentUserRole,
     currentDeviceId,
     revokeDeviceSession,
-    revokeAllOtherDevices
+    revokeAllOtherDevices,
+    hasSecurityPinSet,
+    setUserSecurityPin,
+    verifyUserSecurityPin,
+    resetUserSecurityPin
   } = useApp();
 
   const [isRevokingAll, setIsRevokingAll] = useState(false);
+  const [isChangePinOpen, setIsChangePinOpen] = useState(false);
+  const [currentPinInput, setCurrentPinInput] = useState('');
+  const [newPinInput, setNewPinInput] = useState('');
+  const [confirmPinInput, setConfirmPinInput] = useState('');
+  const [pinModalError, setPinModalError] = useState('');
+  const [isSavingPin, setIsSavingPin] = useState(false);
   const [auditModalUserId, setAuditModalUserId] = useState<string | null>(null);
   const [auditCategoryFilter, setAuditCategoryFilter] = useState<'all' | UserActivityLogEntry['category']>('all');
   const [auditSearchQuery, setAuditSearchQuery] = useState('');
@@ -477,9 +487,26 @@ export const AdminSecurityControl: React.FC = () => {
           </div>
         </div>
 
-        <div className="text-[11px] text-gray-400 sm:text-right">
-          <p className="text-gray-300 font-medium">Firestore Realtime Protection</p>
-          <p>Any non-whitelisted email is blocked immediately upon sign-in.</p>
+        <div className="flex items-center gap-3 flex-wrap">
+          <button
+            type="button"
+            onClick={() => {
+              setCurrentPinInput('');
+              setNewPinInput('');
+              setConfirmPinInput('');
+              setPinModalError('');
+              setIsChangePinOpen(true);
+            }}
+            className="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-tartan-gold text-xs font-extrabold border border-tartan-gold/50 flex items-center gap-1.5 transition shadow-sm"
+          >
+            <KeyRound className="w-3.5 h-3.5 text-tartan-gold" />
+            <span>{hasSecurityPinSet ? 'Change My 4-Digit PIN' : 'Set My 4-Digit PIN'}</span>
+          </button>
+
+          <div className="text-[11px] text-gray-400 sm:text-right">
+            <p className="text-gray-300 font-medium">2-Stage Security Active</p>
+            <p>Login + Personal 4-Digit PIN &amp; 30-Min Auto-Lock.</p>
+          </div>
         </div>
       </div>
 
@@ -945,6 +972,41 @@ export const AdminSecurityControl: React.FC = () => {
                         <Radio className="w-3 h-3" />
                         <span>{user.isOnline ? 'Online (Live)' : 'Offline (Away)'}</span>
                       </button>
+
+                      {/* PIN Status & Reset Button (for Owner/Developer) */}
+                      {isOwnerOrDev && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const label = user.displayName || user.name || user.email;
+                            if (
+                              !confirm(
+                                `Reset the 4-digit Security PIN for ${label}? They will be asked to choose a brand-new 4-digit PIN the next time they open the Back Office.`
+                              )
+                            ) {
+                              return;
+                            }
+                            await resetUserSecurityPin(user.id);
+                            setFeedback({
+                              type: 'success',
+                              message: `4-digit Security PIN reset for ${label}. They will be prompted to set a new PIN on next login.`,
+                            });
+                          }}
+                          className={`p-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition border ${
+                            user.securityPinHash
+                              ? 'bg-emerald-950/50 hover:bg-amber-950/70 text-emerald-300 hover:text-amber-200 border-emerald-700/50 hover:border-amber-600/60'
+                              : 'bg-amber-950/40 text-amber-300 border-amber-700/50'
+                          }`}
+                          title={
+                            user.securityPinHash
+                              ? 'PIN is set in Firestore — click to reset if user forgot their PIN'
+                              : 'User has not set a 4-digit PIN yet (will be prompted on next login)'
+                          }
+                        >
+                          <KeyRound className="w-3.5 h-3.5" />
+                          <span>{user.securityPinHash ? 'Reset PIN' : 'No PIN Yet'}</span>
+                        </button>
+                      )}
 
                       <button
                         type="button"
@@ -1470,6 +1532,164 @@ export const AdminSecurityControl: React.FC = () => {
                 Close Audit
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Change / Update My 4-Digit Security PIN Modal */}
+      {isChangePinOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150"
+          onClick={() => setIsChangePinOpen(false)}
+        >
+          <div
+            className="bg-tartan-card border-2 border-tartan-gold/60 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-tartan-gold/40 text-tartan-gold flex items-center justify-center shrink-0">
+                  <KeyRound className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-white font-serif">
+                    {hasSecurityPinSet ? 'Change Your 4-Digit PIN' : 'Set Your 4-Digit Security PIN'}
+                  </h3>
+                  <p className="text-xs text-gray-300 mt-0.5">
+                    Saved securely (encrypted hash) to your user profile in Firestore.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsChangePinOpen(false)}
+                className="p-1.5 rounded-lg bg-tartan-dark hover:bg-slate-800 text-gray-400 hover:text-white transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {pinModalError && (
+              <div className="p-3 rounded-xl bg-red-950/80 border border-red-700 text-red-200 text-xs flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                <span>{pinModalError}</span>
+              </div>
+            )}
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setPinModalError('');
+
+                if (hasSecurityPinSet) {
+                  if (!/^\d{4}$/.test(currentPinInput)) {
+                    setPinModalError('Please enter your current 4-digit PIN.');
+                    return;
+                  }
+                  setIsSavingPin(true);
+                  const currentOk = await verifyUserSecurityPin(currentPinInput);
+                  if (!currentOk) {
+                    setIsSavingPin(false);
+                    setPinModalError('Current PIN is incorrect.');
+                    return;
+                  }
+                }
+
+                if (!/^\d{4}$/.test(newPinInput)) {
+                  setIsSavingPin(false);
+                  setPinModalError('New PIN must be exactly 4 digits (0-9).');
+                  return;
+                }
+                if (newPinInput !== confirmPinInput) {
+                  setIsSavingPin(false);
+                  setPinModalError('New PIN and confirmation do not match.');
+                  return;
+                }
+
+                setIsSavingPin(true);
+                const res = await setUserSecurityPin(newPinInput);
+                setIsSavingPin(false);
+
+                if (res.success) {
+                  setIsChangePinOpen(false);
+                  setFeedback({
+                    type: 'success',
+                    message: 'Your personal 4-digit Security PIN has been updated and saved to Firestore.',
+                  });
+                } else {
+                  setPinModalError(res.error || 'Could not update PIN.');
+                }
+              }}
+              className="space-y-3.5"
+            >
+              {hasSecurityPinSet && (
+                <div>
+                  <label className="block text-xs font-bold text-tartan-gold mb-1">
+                    Current 4-Digit PIN
+                  </label>
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={4}
+                    value={currentPinInput}
+                    onChange={(e) => setCurrentPinInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                    placeholder="••••"
+                    required
+                    className="w-full bg-tartan-dark border border-tartan-border rounded-xl px-4 py-2.5 text-center tracking-[0.6em] text-lg font-extrabold text-white focus:outline-none focus:border-tartan-gold"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-tartan-gold mb-1">
+                  New 4-Digit PIN
+                </label>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
+                  value={newPinInput}
+                  onChange={(e) => setNewPinInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                  placeholder="••••"
+                  required
+                  className="w-full bg-tartan-dark border border-tartan-border rounded-xl px-4 py-2.5 text-center tracking-[0.6em] text-lg font-extrabold text-white focus:outline-none focus:border-tartan-gold"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-tartan-gold mb-1">
+                  Confirm New 4-Digit PIN
+                </label>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
+                  value={confirmPinInput}
+                  onChange={(e) => setConfirmPinInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                  placeholder="••••"
+                  required
+                  className="w-full bg-tartan-dark border border-tartan-border rounded-xl px-4 py-2.5 text-center tracking-[0.6em] text-lg font-extrabold text-white focus:outline-none focus:border-tartan-gold"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-tartan-border">
+                <button
+                  type="button"
+                  onClick={() => setIsChangePinOpen(false)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-gray-400 hover:text-white transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingPin}
+                  className="px-5 py-2.5 rounded-xl bg-gold-gradient text-tartan-dark text-xs font-extrabold uppercase tracking-wider shadow hover:brightness-110 transition disabled:opacity-50 flex items-center gap-1.5"
+                >
+                  {isSavingPin && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Save 4-Digit PIN</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

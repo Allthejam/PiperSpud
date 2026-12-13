@@ -504,6 +504,8 @@ export interface UserRecord {
   activeDevices?: AdminDeviceSession[];
   revokedDeviceIds?: string[];
   activityLog?: UserActivityLogEntry[];
+  securityPinHash?: string;
+  securityPinUpdatedAt?: string;
 }
 
 export type AdminUserRecord = UserRecord;

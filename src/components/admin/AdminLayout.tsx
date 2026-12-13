@@ -31,11 +31,13 @@ import {
   Shirt,
   Video,
   BarChart3,
-  Newspaper
+  Newspaper,
+  Lock
 } from 'lucide-react';
 import { BrevoEmailModal } from './BrevoEmailModal';
 import { PayPalCheckoutModal } from './PayPalCheckoutModal';
 import { QuickGuideDrawer } from './QuickGuideDrawer';
+import { InactivityLockModal } from './InactivityLockModal';
 import { getGuideSectionForTab } from '@/lib/adminGuideData';
 
 interface AdminLayoutProps {
@@ -61,7 +63,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ activeTab, setActiveTa
     closeBrevoPreview,
     activePayPalModal,
     closePayPalModal,
-    bookings
+    bookings,
+    lockBackOfficePin
   } = useApp();
 
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
@@ -206,6 +209,17 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ activeTab, setActiveTa
               </div>
             )}
           </div>
+
+          {/* Lock PIN Screen Button */}
+          <button
+            type="button"
+            onClick={() => lockBackOfficePin({ redirectHome: false })}
+            className="p-2 rounded-xl bg-amber-950/60 hover:bg-amber-900 text-amber-200 border border-amber-700/70 transition-colors flex items-center gap-1.5 text-xs font-semibold"
+            title="Lock Back Office PIN Screen Immediately"
+          >
+            <Lock className="w-4 h-4 text-tartan-gold" />
+            <span className="hidden xl:inline">Lock</span>
+          </button>
 
           {/* Logout button */}
           <button
@@ -368,6 +382,9 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ activeTab, setActiveTa
           }
         }}
       />
+
+      {/* Inactivity Auto-Lock 30-Second Warning Modal */}
+      <InactivityLockModal />
 
       {/* Interactive Brevo Email Preview Modal */}
       {activeBrevoEmail?.isOpen && activeBrevoEmail.booking && (

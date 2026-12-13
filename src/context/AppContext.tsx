@@ -125,6 +125,12 @@ interface AppContextType {
     summary?: string,
     overrideEmail?: string
   ) => void;
+  isPinUnlocked: boolean;
+  hasSecurityPinSet: boolean;
+  setUserSecurityPin: (newPin: string) => Promise<{ success: boolean; error?: string }>;
+  verifyUserSecurityPin: (pin: string) => Promise<boolean>;
+  resetUserSecurityPin: (userId: string) => Promise<void>;
+  lockBackOfficePin: (options?: { redirectHome?: boolean; reason?: string }) => void;
 
   // Services Management
   services: ServicePackage[];
@@ -1976,6 +1982,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 if (!winner.avatarUrl && dup.avatarUrl) {
                   winner.avatarUrl = dup.avatarUrl;
                 }
+                if (!winner.securityPinHash && dup.securityPinHash) {
+                  winner.securityPinHash = dup.securityPinHash;
+                  winner.securityPinUpdatedAt = dup.securityPinUpdatedAt;
+                }
                 (dup.activeDevices || []).forEach((dev) => {
                   if (!dev?.deviceId) return;
                   const existingDev = mergedDevicesMap.get(dev.deviceId);
@@ -3081,6 +3091,174 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [firebaseUser?.email, parseClientDeviceInfo, pruneActivityLog]
   );
 
+  // ================= 2-STAGE SECURITY: 4-DIGIT PERSONAL PIN =================
+  const [isPinUnlocked, setIsPinUnlocked] = useState<boolean>(false);
+
+  const hashSecurityPin = useCallback(async (email: string, pin: string): Promise<string> => {
+    const cleanEmail = email.toLowerCase().trim();
+    const payload = `spud-pin-v1:${cleanEmail}:${pin.trim()}`;
+    try {
+      if (typeof window !== 'undefined' && window.crypto?.subtle) {
+        const encoded = new TextEncoder().encode(payload);
+        const hashBuffer = await window.crypto.subtle.digest('SHA-256', encoded);
+        return Array.from(new Uint8Array(hashBuffer))
+          .map((b) => b.toString(16).padStart(2, '0'))
+          .join('');
+      }
+    } catch (e) {}
+    // Fallback deterministic hash for non-HTTPS LAN dev environments
+    let h = 2166136261;
+    for (let i = 0; i < payload.length; i++) {
+      h ^= payload.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return `fb-${(h >>> 0).toString(16)}`;
+  }, []);
+
+  // Restore session PIN unlock state only for the currently signed-in email
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const cleanEmail = (firebaseUser?.email || '').toLowerCase().trim();
+    if (!cleanEmail) {
+      setIsPinUnlocked(false);
+      return;
+    }
+    try {
+      const unlockedFor = sessionStorage.getItem(`${LOCAL_STORAGE_PREFIX}pin_unlocked_for`);
+      setIsPinUnlocked(unlockedFor === cleanEmail);
+    } catch (e) {
+      setIsPinUnlocked(false);
+    }
+  }, [firebaseUser?.email]);
+
+  const hasSecurityPinSet = Boolean(
+    currentUserRecord?.securityPinHash && currentUserRecord.securityPinHash.trim().length > 0
+  );
+
+  const setUserSecurityPin = async (newPin: string): Promise<{ success: boolean; error?: string }> => {
+    const cleanPin = newPin.trim();
+    if (!/^\d{4}$/.test(cleanPin)) {
+      return { success: false, error: 'PIN must be exactly 4 digits (0-9).' };
+    }
+    const cleanEmail = (firebaseUser?.email || '').toLowerCase().trim();
+    if (!cleanEmail) {
+      return { success: false, error: 'You must be signed in to set a security PIN.' };
+    }
+
+    const pinHash = await hashSecurityPin(cleanEmail, cleanPin);
+    const nowIso = new Date().toISOString();
+    const matchedUser = (usersRef.current || []).find(
+      (u) => u && u.email && u.email.toLowerCase().trim() === cleanEmail
+    );
+    const targetId = matchedUser?.id || `user_${cleanEmail.replace(/[^a-zA-Z0-9]/g, '_')}`;
+    const wasAlreadySet = Boolean(matchedUser?.securityPinHash);
+
+    setUsers((prev) =>
+      prev.map((u) =>
+        u && (u.id === targetId || (u.email || '').toLowerCase().trim() === cleanEmail)
+          ? { ...u, securityPinHash: pinHash, securityPinUpdatedAt: nowIso }
+          : u
+      )
+    );
+
+    if (db) {
+      await setDoc(
+        doc(db, 'users', targetId),
+        { securityPinHash: pinHash, securityPinUpdatedAt: nowIso },
+        { merge: true }
+      ).catch((err) => console.warn('Could not save security PIN hash to Firestore:', err));
+    }
+
+    if (typeof window !== 'undefined') {
+      try {
+        sessionStorage.setItem(`${LOCAL_STORAGE_PREFIX}pin_unlocked_for`, cleanEmail);
+      } catch (e) {}
+    }
+    setIsPinUnlocked(true);
+    logUserActivity(
+      'security',
+      wasAlreadySet ? 'Changed 4-Digit Security PIN' : 'Set 4-Digit Security PIN',
+      `Personal 4-digit PIN ${wasAlreadySet ? 'updated' : 'created'} for ${cleanEmail}`
+    );
+    return { success: true };
+  };
+
+  const verifyUserSecurityPin = async (pin: string): Promise<boolean> => {
+    const cleanPin = pin.trim();
+    const cleanEmail = (firebaseUser?.email || '').toLowerCase().trim();
+    if (!cleanEmail || !/^\d{4}$/.test(cleanPin)) return false;
+
+    const matchedUser = (usersRef.current || []).find(
+      (u) => u && u.email && u.email.toLowerCase().trim() === cleanEmail
+    );
+    const storedHash = matchedUser?.securityPinHash;
+    if (!storedHash) return false;
+
+    const candidateHash = await hashSecurityPin(cleanEmail, cleanPin);
+    const isValid = candidateHash === storedHash;
+
+    if (isValid) {
+      if (typeof window !== 'undefined') {
+        try {
+          sessionStorage.setItem(`${LOCAL_STORAGE_PREFIX}pin_unlocked_for`, cleanEmail);
+        } catch (e) {}
+      }
+      setIsPinUnlocked(true);
+      logUserActivity('auth', 'Unlocked Back Office (4-Digit PIN)', `Stage 2 PIN verified for ${cleanEmail}`);
+      return true;
+    } else {
+      logUserActivity('security', 'Failed 4-Digit PIN Attempt', `Incorrect PIN entered on ${cleanEmail}`);
+      return false;
+    }
+  };
+
+  const resetUserSecurityPin = async (userId: string) => {
+    const targetUser = (users || []).find((u) => u && u.id === userId);
+    if (!targetUser) return;
+
+    setUsers((prev) =>
+      prev.map((u) =>
+        u.id === userId ? { ...u, securityPinHash: '', securityPinUpdatedAt: '' } : u
+      )
+    );
+
+    if (db) {
+      await setDoc(
+        doc(db, 'users', userId),
+        { securityPinHash: '', securityPinUpdatedAt: '' },
+        { merge: true }
+      ).catch((err) => console.warn('Could not reset security PIN in Firestore:', err));
+    }
+
+    logUserActivity(
+      'security',
+      'Reset User 4-Digit Security PIN',
+      `Cleared PIN for ${targetUser.displayName || targetUser.email} (will be prompted to set a new PIN next login)`
+    );
+  };
+
+  const lockBackOfficePin = useCallback(
+    (options?: { redirectHome?: boolean; reason?: string }) => {
+      if (typeof window !== 'undefined') {
+        try {
+          sessionStorage.removeItem(`${LOCAL_STORAGE_PREFIX}pin_unlocked_for`);
+        } catch (e) {}
+      }
+      setIsPinUnlocked(false);
+      logUserActivity(
+        'auth',
+        options?.reason === 'inactivity' ? 'Auto-Locked Back Office (Inactivity)' : 'Locked Back Office (PIN)',
+        options?.reason === 'inactivity'
+          ? 'No activity detected after 30s countdown — redirected to main website'
+          : 'Manually locked Back Office PIN screen'
+      );
+      if (options?.redirectHome && typeof window !== 'undefined') {
+        window.location.href = '/';
+      }
+    },
+    [logUserActivity]
+  );
+
   const loginAdmin = async (_pass: string): Promise<boolean> => {
     // Shared quick passcode login has been disabled for security & individual audit trail accountability.
     return false;
@@ -3341,11 +3519,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } finally {
       setFirebaseUser(null);
       setIsLegacyAdminLoggedIn(false);
+      setIsPinUnlocked(false);
       setIsVisualEditMode(false);
       setActiveSeoDrawerPageId(null);
       if (typeof window !== 'undefined') {
         try {
           localStorage.removeItem(`${LOCAL_STORAGE_PREFIX}admin`);
+          sessionStorage.removeItem(`${LOCAL_STORAGE_PREFIX}pin_unlocked_for`);
         } catch (e) {}
       }
     }
@@ -7198,6 +7378,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       revokeDeviceSession,
       revokeAllOtherDevices,
       logUserActivity,
+      isPinUnlocked,
+      hasSecurityPinSet,
+      setUserSecurityPin,
+      verifyUserSecurityPin,
+      resetUserSecurityPin,
+      lockBackOfficePin,
       services,
       createService,
       updateService,

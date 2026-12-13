@@ -27,6 +27,7 @@ import { AdminVideos } from '@/components/admin/AdminVideos';
 import { AdminBlog } from '@/components/admin/AdminBlog';
 import { AdminAnalytics } from '@/components/admin/AdminAnalytics';
 import { AdminTill } from '@/components/admin/AdminTill';
+import { AdminPinGate } from '@/components/admin/AdminPinGate';
 import { AdminLoginModal } from '@/components/AdminLoginModal';
 import { ShieldAlert, ArrowLeft, RefreshCw, AlertTriangle, Loader2, Lock } from 'lucide-react';
 
@@ -118,7 +119,7 @@ class AdminErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryStat
 }
 
 export default function AdminPage() {
-  const { isAdminLoggedIn, isMounted, canViewModule } = useApp();
+  const { isAdminLoggedIn, isPinUnlocked, isMounted, canViewModule } = useApp();
   const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [guideInitialSection, setGuideInitialSection] = useState<string>('bookings');
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
@@ -177,6 +178,11 @@ export default function AdminPage() {
         <AdminLoginModal isOpen={isLoginModalOpen} onClose={() => setIsLoginModalOpen(false)} />
       </div>
     );
+  }
+
+  // Stage 2 Security: Require Personal 4-Digit Security PIN before entering Back Office
+  if (!isPinUnlocked) {
+    return <AdminPinGate />;
   }
 
   const isTabAllowed = canViewModule(activeTab);
