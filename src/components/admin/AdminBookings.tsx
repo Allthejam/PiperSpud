@@ -68,25 +68,31 @@ export const AdminBookings: React.FC = () => {
   const [actionFeedback, setActionFeedback] = useState<string>('');
 
   const safeBookings = bookings || [];
-  const filteredBookings = safeBookings.filter(b => {
-    if (!b) return false;
-    let matchesStatus = true;
-    if (filterStatus === 'balance_due') {
-      matchesStatus = b.status === 'deposit_paid' && !b.remainingBalancePaid;
-    } else if (filterStatus !== 'all') {
-      matchesStatus = b.status === filterStatus;
-    }
+  const filteredBookings = safeBookings
+    .filter(b => {
+      if (!b) return false;
+      let matchesStatus = true;
+      if (filterStatus === 'balance_due') {
+        matchesStatus = b.status === 'deposit_paid' && !b.remainingBalancePaid;
+      } else if (filterStatus !== 'all') {
+        matchesStatus = b.status === filterStatus;
+      }
 
-    const q = (searchTerm || '').toLowerCase();
-    const matchesSearch = 
-      (b.clientName || '').toLowerCase().includes(q) ||
-      (b.venueName || '').toLowerCase().includes(q) ||
-      (b.eventType || '').toLowerCase().includes(q) ||
-      (b.clientEmail || '').toLowerCase().includes(q) ||
-      (b.venuePostcode || '').toLowerCase().includes(q) ||
-      (b.specialTunes || []).some(t => t.toLowerCase().includes(q));
-    return matchesStatus && matchesSearch;
-  });
+      const q = (searchTerm || '').toLowerCase();
+      const matchesSearch = 
+        (b.clientName || '').toLowerCase().includes(q) ||
+        (b.venueName || '').toLowerCase().includes(q) ||
+        (b.eventType || '').toLowerCase().includes(q) ||
+        (b.clientEmail || '').toLowerCase().includes(q) ||
+        (b.venuePostcode || '').toLowerCase().includes(q) ||
+        (b.specialTunes || []).some(t => t.toLowerCase().includes(q));
+      return matchesStatus && matchesSearch;
+    })
+    .sort((a, b) => {
+      const timeA = new Date(a.createdAt || a.date || 0).getTime() || 0;
+      const timeB = new Date(b.createdAt || b.date || 0).getTime() || 0;
+      return timeB - timeA;
+    });
 
   const getBookingDisplayPricing = (bk: BookingEvent) => {
     // If deposit is already paid, or booking is completed/cancelled, or custom pricing was explicitly saved, use stored prices
