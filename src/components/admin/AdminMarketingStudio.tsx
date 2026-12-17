@@ -693,14 +693,39 @@ export const AdminMarketingStudio: React.FC = () => {
     phoneDisplay,
   ]);
 
-  // Helper to load image safely for HTML5 Canvas export
+  // Helper to load any local, data:, or remote Firebase/QR image safely onto HTML5 Canvas (zero CORS issues)
   const loadCanvasImage = (src: string): Promise<HTMLImageElement | null> => {
     return new Promise((resolve) => {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = () => resolve(img);
-      img.onerror = () => resolve(null);
-      img.src = src;
+      if (!src) {
+        resolve(null);
+        return;
+      }
+
+      const tryLoad = (urlToLoad: string, fallbackUrl?: string) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => resolve(img);
+        img.onerror = () => {
+          if (fallbackUrl) {
+            tryLoad(fallbackUrl);
+          } else {
+            resolve(null);
+          }
+        };
+        img.src = urlToLoad;
+      };
+
+      const isExternalHttp =
+        (src.startsWith('https://') || src.startsWith('http://')) &&
+        typeof window !== 'undefined' &&
+        !src.startsWith(window.location.origin);
+
+      if (isExternalHttp) {
+        const proxied = `/api/marketing/image-proxy?url=${encodeURIComponent(src)}`;
+        tryLoad(proxied, src);
+      } else {
+        tryLoad(src);
+      }
     });
   };
 
@@ -1028,7 +1053,8 @@ export const AdminMarketingStudio: React.FC = () => {
       const dataUrl = canvas.toDataURL('image/png');
       const a = document.createElement('a');
       a.href = dataUrl;
-      a.download = `spud-the-piper-${presetId}-${region}-${formatId}.png`;
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      a.download = `spud-the-piper-${presetId}-${region}-${formatId}-${stamp}.png`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
