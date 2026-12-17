@@ -20,6 +20,10 @@ import {
   RefreshCw,
   Share2,
   Loader2,
+  RotateCcw,
+  Lock,
+  Unlock,
+  Move,
 } from 'lucide-react';
 
 type CampaignPresetId = 'wedding' | 'burns' | 'funeral' | 'experience' | 'corporate';
@@ -430,6 +434,14 @@ export const AdminMarketingStudio: React.FC = () => {
   const [selectedImageUrl, setSelectedImageUrl] = useState<string>(
     spudProfileAvatar || '/og-image.jpg'
   );
+  const [imagePosX, setImagePosX] = useState<number>(50);
+  const [imagePosY, setImagePosY] = useState<number>(50);
+  const [imageZoom, setImageZoom] = useState<number>(1);
+  const [isImageLocked, setIsImageLocked] = useState<boolean>(false);
+  const [isDraggingPhoto, setIsDraggingPhoto] = useState<boolean>(false);
+  const dragStartRef = useRef<{ x: number; y: number; startPosX: number; startPosY: number } | null>(null);
+  const [resetKey, setResetKey] = useState<number>(0);
+
   const [showAwards, setShowAwards] = useState<boolean>(true);
   const [priceMode, setPriceMode] = useState<PriceDisplayMode>(
     pricingConfig?.hidePrices ? 'poa' : 'price'
@@ -528,6 +540,74 @@ export const AdminMarketingStudio: React.FC = () => {
     setPriceMode(p.defaultPriceMode);
     setQrPath(p.defaultQrPath);
     setQrLabel(p.defaultQrLabel);
+  };
+
+  // Full Studio Reset — restores everything to untouched default example
+  const handleResetStudio = () => {
+    const def = CAMPAIGN_PRESETS.wedding;
+    setPresetId('wedding');
+    setRegion('uk');
+    setFormatId('a4');
+    setEyebrow(def.copy.uk.eyebrow);
+    setHeadline(def.copy.uk.headline);
+    setSubheadline(def.copy.uk.subheadline);
+    setBullet1(def.copy.uk.bullets[0]);
+    setBullet2(def.copy.uk.bullets[1]);
+    setBullet3(def.copy.uk.bullets[2]);
+    setPromoBanner(def.copy.uk.promoBanner);
+    setSelectedImageUrl(spudProfileAvatar || '/og-image.jpg');
+    setImagePosX(50);
+    setImagePosY(50);
+    setImageZoom(1);
+    setIsImageLocked(false);
+    setShowAwards(true);
+    setPriceMode(pricingConfig?.hidePrices ? 'poa' : 'price');
+    setPriceText('From £350');
+    setSelectedReviewId('none');
+    setQrPath('/booking');
+    setCustomQrUrl('');
+    setQrLabel(def.defaultQrLabel);
+    setIncludeUtm(true);
+    setResetKey((k) => k + 1);
+    setStatusMsg('Studio reset back to default examples!');
+    setTimeout(() => setStatusMsg(''), 3500);
+  };
+
+  // Interactive Drag-to-Slide Handlers for the Poster Photo Box
+  const handlePhotoPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isImageLocked) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setIsDraggingPhoto(true);
+    dragStartRef.current = {
+      x: e.clientX,
+      y: e.clientY,
+      startPosX: imagePosX,
+      startPosY: imagePosY,
+    };
+  };
+
+  const handlePhotoPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isImageLocked || !isDraggingPhoto || !dragStartRef.current) return;
+    const dx = e.clientX - dragStartRef.current.x;
+    const dy = e.clientY - dragStartRef.current.y;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const sensitivityX = rect.width > 0 ? 100 / rect.width : 0.4;
+    const sensitivityY = rect.height > 0 ? 100 / rect.height : 0.4;
+    // Dragging right pulls the left side into view (decreases objectPositionX)
+    const nextX = Math.max(0, Math.min(100, Math.round(dragStartRef.current.startPosX - dx * sensitivityX)));
+    const nextY = Math.max(0, Math.min(100, Math.round(dragStartRef.current.startPosY - dy * sensitivityY)));
+    setImagePosX(nextX);
+    setImagePosY(nextY);
+  };
+
+  const handlePhotoPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragStartRef.current) {
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch (err) {}
+    }
+    setIsDraggingPhoto(false);
+    dragStartRef.current = null;
   };
 
   // Pull live Service Package from Firestore
@@ -745,10 +825,12 @@ export const AdminMarketingStudio: React.FC = () => {
           ctx.beginPath();
           ctx.rect(rightX, pad + 35, rightW, imgH);
           ctx.clip();
-          const scale = Math.max(rightW / heroImg.width, imgH / heroImg.height);
+          const scale = Math.max(rightW / heroImg.width, imgH / heroImg.height) * imageZoom;
           const dw = heroImg.width * scale;
           const dh = heroImg.height * scale;
-          ctx.drawImage(heroImg, rightX + (rightW - dw) / 2, pad + 35 + (imgH - dh) / 2, dw, dh);
+          const drawX = rightX + (rightW - dw) * (imagePosX / 100);
+          const drawY = pad + 35 + (imgH - dh) * (imagePosY / 100);
+          ctx.drawImage(heroImg, drawX, drawY, dw, dh);
           ctx.restore();
           ctx.strokeStyle = theme.borderHex;
           ctx.lineWidth = 3;
@@ -814,10 +896,12 @@ export const AdminMarketingStudio: React.FC = () => {
           ctx.beginPath();
           ctx.rect(innerX, photoY, innerW, photoH);
           ctx.clip();
-          const s = Math.max(innerW / heroImg.width, photoH / heroImg.height);
+          const s = Math.max(innerW / heroImg.width, photoH / heroImg.height) * imageZoom;
           const dw = heroImg.width * s;
           const dh = heroImg.height * s;
-          ctx.drawImage(heroImg, innerX + (innerW - dw) / 2, photoY + (photoH - dh) / 2, dw, dh);
+          const drawX = innerX + (innerW - dw) * (imagePosX / 100);
+          const drawY = photoY + (photoH - dh) * (imagePosY / 100);
+          ctx.drawImage(heroImg, drawX, drawY, dw, dh);
           ctx.restore();
           ctx.strokeStyle = theme.borderHex;
           ctx.lineWidth = Math.max(3, Math.round(4 * scaleF));
@@ -1003,7 +1087,7 @@ export const AdminMarketingStudio: React.FC = () => {
     .eyebrow { color: #e2e8f0; font-size: 11px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; margin-top: 6px; }
     h1 { font-family: Georgia, serif; font-size: 32px; line-height: 1.15; margin: 10px 0 0 0; color: #ffffff; }
     .hero-wrap { width: 100%; height: 260px; border-radius: 14px; overflow: hidden; border: 2px solid ${theme.borderHex}; }
-    .hero-wrap img { width: 100%; height: 100%; object-fit: cover; }
+    .hero-wrap img { width: 100%; height: 100%; object-fit: cover; object-position: ${imagePosX}% ${imagePosY}%; transform: scale(${imageZoom}); transform-origin: ${imagePosX}% ${imagePosY}%; }
     .sub { text-align: center; font-size: 14px; line-height: 1.55; color: #cbd5e1; margin: 0; }
     .awards { background: ${theme.accentSoft}; border: 1px solid ${theme.borderHex}; color: ${theme.accentHex}; text-align: center; font-size: 12px; font-weight: 700; padding: 8px 12px; border-radius: 10px; }
     .bullets { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -1090,11 +1174,23 @@ export const AdminMarketingStudio: React.FC = () => {
           </div>
         </div>
 
-        {statusMsg && (
-          <div className="px-3.5 py-2 rounded-xl bg-emerald-950/90 border border-emerald-500/60 text-emerald-200 text-xs font-bold shrink-0">
-            ✓ {statusMsg}
-          </div>
-        )}
+        <div className="flex items-center gap-2.5 flex-wrap shrink-0">
+          {statusMsg && (
+            <div className="px-3.5 py-2 rounded-xl bg-emerald-950/90 border border-emerald-500/60 text-emerald-200 text-xs font-bold">
+              ✓ {statusMsg}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={handleResetStudio}
+            className="px-4 py-2.5 rounded-xl bg-tartan-dark/90 hover:bg-red-950/70 text-gray-200 hover:text-white border border-tartan-border hover:border-red-500/60 text-xs font-bold flex items-center gap-1.5 transition shadow"
+            title="Reset all fields, photo position, and theme back to default examples"
+          >
+            <RotateCcw className="w-3.5 h-3.5 text-tartan-gold" />
+            <span>Reset Studio</span>
+          </button>
+        </div>
       </div>
 
       {/* Main 2-Column Studio Grid */}
@@ -1193,7 +1289,7 @@ export const AdminMarketingStudio: React.FC = () => {
               <span>4. Pull Live Data From Your Website Database</span>
             </h2>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div key={resetKey} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] font-bold text-gray-300 mb-1">
                   Auto-Fill From Service Package:
@@ -1256,19 +1352,41 @@ export const AdminMarketingStudio: React.FC = () => {
             </div>
 
             {/* Photo Picker Strip */}
-            <div className="space-y-2">
-              <label className="text-[11px] font-bold text-gray-300 flex items-center gap-1.5">
-                <ImageIcon className="w-3.5 h-3.5 text-tartan-gold" />
-                <span>Choose Poster Photo (From Gallery, Blog &amp; Awards):</span>
-              </label>
-              <div className="flex gap-2 overflow-x-auto pb-2">
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <label className="text-[11px] font-bold text-gray-300 flex items-center gap-1.5">
+                  <ImageIcon className="w-3.5 h-3.5 text-tartan-gold" />
+                  <span>Choose Poster Photo (Gallery, Blog &amp; Awards):</span>
+                </label>
+
+                <button
+                  type="button"
+                  onClick={() => setIsImageLocked((prev) => !prev)}
+                  className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold uppercase tracking-wider border flex items-center gap-1 transition ${
+                    isImageLocked
+                      ? 'bg-emerald-950/90 text-emerald-300 border-emerald-500/60'
+                      : 'bg-amber-950/80 text-amber-200 border-amber-500/60 hover:bg-amber-900'
+                  }`}
+                >
+                  {isImageLocked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
+                  <span>{isImageLocked ? 'Photo Locked' : 'Unlocked (Drag to Slide)'}</span>
+                </button>
+              </div>
+
+              <div className="flex gap-2 overflow-x-auto pb-1.5">
                 {availableImages.map((img, idx) => {
                   const selected = selectedImageUrl === img.url;
                   return (
                     <button
                       key={`${img.url}-${idx}`}
                       type="button"
-                      onClick={() => setSelectedImageUrl(img.url)}
+                      onClick={() => {
+                        setSelectedImageUrl(img.url);
+                        setImagePosX(50);
+                        setImagePosY(50);
+                        setImageZoom(1);
+                        setIsImageLocked(false);
+                      }}
                       className={`w-16 shrink-0 rounded-xl overflow-hidden border-2 transition ${
                         selected
                           ? 'border-tartan-gold ring-2 ring-tartan-gold/40 scale-105'
@@ -1284,6 +1402,81 @@ export const AdminMarketingStudio: React.FC = () => {
                     </button>
                   );
                 })}
+              </div>
+
+              {/* Photo Framing Sliders + Center + Lock */}
+              <div className="bg-tartan-dark/80 rounded-2xl p-3 border border-tartan-border/80 space-y-2">
+                <div className="flex items-center justify-between text-[10px] text-gray-300">
+                  <span className="flex items-center gap-1 font-bold text-tartan-gold">
+                    <Move className="w-3 h-3" />
+                    <span>
+                      {isImageLocked
+                        ? 'Photo position locked in place'
+                        : 'Drag directly on the poster photo or slide below:'}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    disabled={isImageLocked}
+                    onClick={() => {
+                      setImagePosX(50);
+                      setImagePosY(50);
+                      setImageZoom(1);
+                    }}
+                    className="text-[10px] text-gray-400 hover:text-white underline disabled:opacity-40"
+                  >
+                    Center
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2.5 text-[10px] text-gray-400">
+                  <label className="space-y-0.5">
+                    <span className="flex justify-between">
+                      <span>Left / Right</span>
+                      <strong className="text-gray-200">{imagePosX}%</strong>
+                    </span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      disabled={isImageLocked}
+                      value={imagePosX}
+                      onChange={(e) => setImagePosX(Number(e.target.value))}
+                      className="w-full accent-amber-400 disabled:opacity-40"
+                    />
+                  </label>
+                  <label className="space-y-0.5">
+                    <span className="flex justify-between">
+                      <span>Up / Down</span>
+                      <strong className="text-gray-200">{imagePosY}%</strong>
+                    </span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      disabled={isImageLocked}
+                      value={imagePosY}
+                      onChange={(e) => setImagePosY(Number(e.target.value))}
+                      className="w-full accent-amber-400 disabled:opacity-40"
+                    />
+                  </label>
+                  <label className="space-y-0.5">
+                    <span className="flex justify-between">
+                      <span>Zoom</span>
+                      <strong className="text-gray-200">{Math.round(imageZoom * 100)}%</strong>
+                    </span>
+                    <input
+                      type="range"
+                      min={1}
+                      max={2.2}
+                      step={0.05}
+                      disabled={isImageLocked}
+                      value={imageZoom}
+                      onChange={(e) => setImageZoom(Number(e.target.value))}
+                      className="w-full accent-amber-400 disabled:opacity-40"
+                    />
+                  </label>
+                </div>
               </div>
             </div>
           </div>
@@ -1439,14 +1632,17 @@ export const AdminMarketingStudio: React.FC = () => {
                 />
               )}
 
-              <label className="flex items-center gap-2 text-[11px] text-gray-300 cursor-pointer">
+              <label className="flex items-start gap-2 text-[11px] text-gray-300 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={includeUtm}
                   onChange={(e) => setIncludeUtm(e.target.checked)}
-                  className="rounded border-tartan-border text-tartan-gold"
+                  className="mt-0.5 rounded border-tartan-border text-tartan-gold"
                 />
-                <span>Track QR scans automatically in Google Analytics (UTM campaign tag)</span>
+                <span>
+                  Track QR scans automatically in <strong>Website Analytics &amp; Traffic</strong> &amp; Google Analytics 4{' '}
+                  <span className="text-gray-400">(campaign: <code className="text-tartan-gold">{presetId}_{region}</code>)</span>
+                </span>
               </label>
             </div>
           </div>
@@ -1557,14 +1753,42 @@ export const AdminMarketingStudio: React.FC = () => {
 
                     <div className="col-span-5 flex flex-col items-center justify-between h-full gap-2">
                       <div
-                        className="w-full h-28 sm:h-32 rounded-xl overflow-hidden"
+                        onPointerDown={handlePhotoPointerDown}
+                        onPointerMove={handlePhotoPointerMove}
+                        onPointerUp={handlePhotoPointerUp}
+                        onPointerCancel={handlePhotoPointerUp}
+                        className={`relative w-full h-28 sm:h-32 rounded-xl overflow-hidden select-none touch-none group ${
+                          isImageLocked ? 'cursor-default' : isDraggingPhoto ? 'cursor-grabbing' : 'cursor-grab'
+                        }`}
                         style={{ border: `1.5px solid ${theme.borderHex}` }}
                       >
                         <img
                           src={selectedImageUrl}
                           alt="Poster Visual"
-                          className="w-full h-full object-cover"
+                          draggable={false}
+                          className="w-full h-full object-cover pointer-events-none"
+                          style={{
+                            objectPosition: `${imagePosX}% ${imagePosY}%`,
+                            transform: `scale(${imageZoom})`,
+                            transformOrigin: `${imagePosX}% ${imagePosY}%`,
+                          }}
                         />
+                        <button
+                          type="button"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setIsImageLocked((prev) => !prev);
+                          }}
+                          className={`absolute top-1.5 right-1.5 px-2 py-0.5 rounded-lg text-[9px] font-extrabold flex items-center gap-1 shadow backdrop-blur-sm transition ${
+                            isImageLocked
+                              ? 'bg-emerald-950/90 text-emerald-300 border border-emerald-500/60'
+                              : 'bg-black/70 text-amber-200 border border-amber-400/60 opacity-90 group-hover:opacity-100'
+                          }`}
+                        >
+                          {isImageLocked ? <Lock className="w-2.5 h-2.5" /> : <Move className="w-2.5 h-2.5" />}
+                          <span>{isImageLocked ? 'Locked' : 'Drag • Lock'}</span>
+                        </button>
                       </div>
                       <div className="bg-white rounded-xl p-1.5 text-center shadow">
                         <img src={qrImageSrc} alt="QR Code" className="w-20 h-20 mx-auto" />
@@ -1593,16 +1817,44 @@ export const AdminMarketingStudio: React.FC = () => {
                     </div>
 
                     <div
-                      className={`w-full ${
+                      onPointerDown={handlePhotoPointerDown}
+                      onPointerMove={handlePhotoPointerMove}
+                      onPointerUp={handlePhotoPointerUp}
+                      onPointerCancel={handlePhotoPointerUp}
+                      className={`relative w-full ${
                         formatId === 'fb_square' ? 'h-32 sm:h-36' : 'h-36 sm:h-48'
-                      } rounded-xl overflow-hidden shrink-0`}
+                      } rounded-xl overflow-hidden shrink-0 select-none touch-none group ${
+                        isImageLocked ? 'cursor-default' : isDraggingPhoto ? 'cursor-grabbing' : 'cursor-grab'
+                      }`}
                       style={{ border: `2px solid ${theme.borderHex}` }}
                     >
                       <img
                         src={selectedImageUrl}
                         alt="Poster Visual"
-                        className="w-full h-full object-cover"
+                        draggable={false}
+                        className="w-full h-full object-cover pointer-events-none"
+                        style={{
+                          objectPosition: `${imagePosX}% ${imagePosY}%`,
+                          transform: `scale(${imageZoom})`,
+                          transformOrigin: `${imagePosX}% ${imagePosY}%`,
+                        }}
                       />
+                      <button
+                        type="button"
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setIsImageLocked((prev) => !prev);
+                        }}
+                        className={`absolute top-2 right-2 px-2.5 py-1 rounded-lg text-[10px] font-extrabold flex items-center gap-1 shadow backdrop-blur-sm transition ${
+                          isImageLocked
+                            ? 'bg-emerald-950/90 text-emerald-300 border border-emerald-500/60'
+                            : 'bg-black/75 text-amber-200 border border-amber-400/60 opacity-90 group-hover:opacity-100'
+                        }`}
+                      >
+                        {isImageLocked ? <Lock className="w-3 h-3" /> : <Move className="w-3 h-3" />}
+                        <span>{isImageLocked ? 'Locked (Click to Unlock)' : 'Drag to Slide • Click to Lock'}</span>
+                      </button>
                     </div>
 
                     <p className="text-[11px] text-gray-200 text-center leading-snug line-clamp-3">
