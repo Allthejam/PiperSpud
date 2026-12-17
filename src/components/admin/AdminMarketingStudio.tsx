@@ -1074,9 +1074,9 @@ export const AdminMarketingStudio: React.FC = () => {
     }
   };
 
-  // Vector-Sharp Print / Save as PDF Window (Exact A4 / A5 Page Sizing)
+  // Vector-Sharp Print / Save as PDF Window (True Physical Sizing — Only A4 fills full A4 sheet)
   const handlePrintPdf = () => {
-    const printWin = window.open('', '_blank', 'width=900,height=1100');
+    const printWin = window.open('', '_blank', 'width=920,height=1100');
     if (!printWin) {
       alert('Please allow popups for this site to open the Print / Save as PDF view.');
       return;
@@ -1086,60 +1086,110 @@ export const AdminMarketingStudio: React.FC = () => {
       ? selectedImageUrl
       : `${window.location.origin}${selectedImageUrl}`;
 
-    const html = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <title>Spud The Piper — ${theme.label} (${format.shortLabel})</title>
-  <style>
-    @page { size: ${format.printSize}; margin: 0; }
-    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-    body { margin: 0; padding: 0; background: ${theme.bgTo}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
-    .sheet {
-      width: 100vw;
-      min-height: 100vh;
-      background: linear-gradient(145deg, ${theme.bgFrom} 0%, ${theme.bgVia} 50%, ${theme.bgTo} 100%);
-      color: #ffffff;
-      padding: 28px;
-      display: flex;
-      flex-direction: column;
-    }
-    .frame {
-      flex: 1;
-      border: 3px solid ${theme.borderHex};
-      border-radius: 18px;
-      padding: 28px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 16px;
-    }
-    .top { text-align: center; }
-    .brand { color: ${theme.accentHex}; font-family: Georgia, serif; font-size: 14px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; }
-    .eyebrow { color: #e2e8f0; font-size: 11px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; margin-top: 6px; }
-    h1 { font-family: Georgia, serif; font-size: 32px; line-height: 1.15; margin: 10px 0 0 0; color: #ffffff; }
-    .hero-wrap { width: 100%; height: 260px; border-radius: 14px; overflow: hidden; border: 2px solid ${theme.borderHex}; }
-    .hero-wrap img { width: 100%; height: 100%; object-fit: cover; object-position: ${imagePosX}% ${imagePosY}%; transform: scale(${imageZoom}); transform-origin: ${imagePosX}% ${imagePosY}%; }
-    .sub { text-align: center; font-size: 14px; line-height: 1.55; color: #cbd5e1; margin: 0; }
-    .awards { background: ${theme.accentSoft}; border: 1px solid ${theme.borderHex}; color: ${theme.accentHex}; text-align: center; font-size: 12px; font-weight: 700; padding: 8px 12px; border-radius: 10px; }
-    .bullets { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
-    .bullets li { font-size: 13px; font-weight: 600; color: #f1f5f9; display: flex; gap: 8px; }
-    .bullets li span.star { color: ${theme.accentHex}; }
-    .review { background: rgba(255,255,255,0.06); border-left: 3px solid ${theme.accentHex}; padding: 10px 14px; border-radius: 8px; font-style: italic; font-size: 12px; color: #fde68a; }
-    .footer { background: rgba(0,0,0,0.45); border: 1.5px solid ${theme.borderHex}; border-radius: 14px; padding: 16px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-    .footer-info { flex: 1; }
-    .promo { color: ${theme.accentHex}; font-weight: 800; font-size: 14px; margin-bottom: 4px; }
-    .price { color: #34d399; font-weight: 800; font-size: 16px; margin-bottom: 6px; }
-    .contact { font-size: 13px; font-weight: 700; color: #ffffff; }
-    .web { font-size: 12px; color: #cbd5e1; margin-top: 2px; }
-    .qr-box { background: #ffffff; padding: 8px; border-radius: 10px; text-align: center; width: 128px; flex-shrink: 0; }
-    .qr-box img { width: 112px; height: 112px; display: block; margin: 0 auto; }
-    .qr-label { color: #0f172a; font-size: 9px; font-weight: 800; text-transform: uppercase; margin-top: 4px; line-height: 1.2; }
-  </style>
-</head>
-<body>
-  <div class="sheet">
-    <div class="frame">
+    // Exact physical dimensions in mm (only A4 fills the full A4 page; all others sit centered at true size on A4)
+    const physicalSpecs: Record<
+      ExportFormatId,
+      {
+        wMm: number;
+        hMm: number;
+        padMm: number;
+        framePadMm: number;
+        h1Pt: number;
+        subPt: number;
+        bulletPt: number;
+        heroMm: number;
+        qrMm: number;
+        fullPage: boolean;
+      }
+    > = {
+      a4: {
+        wMm: 210,
+        hMm: 297,
+        padMm: 9,
+        framePadMm: 9,
+        h1Pt: 25,
+        subPt: 11.5,
+        bulletPt: 10.5,
+        heroMm: 78,
+        qrMm: 28,
+        fullPage: true,
+      },
+      a5: {
+        wMm: 148,
+        hMm: 210,
+        padMm: 6,
+        framePadMm: 6,
+        h1Pt: 18,
+        subPt: 9,
+        bulletPt: 8.5,
+        heroMm: 52,
+        qrMm: 22,
+        fullPage: false,
+      },
+      fb_square: {
+        wMm: 135,
+        hMm: 135,
+        padMm: 5,
+        framePadMm: 5,
+        h1Pt: 14.5,
+        subPt: 7.5,
+        bulletPt: 7.5,
+        heroMm: 34,
+        qrMm: 19,
+        fullPage: false,
+      },
+      fb_landscape: {
+        wMm: 190,
+        hMm: 100,
+        padMm: 4.5,
+        framePadMm: 5,
+        h1Pt: 15,
+        subPt: 8,
+        bulletPt: 7.5,
+        heroMm: 42,
+        qrMm: 20,
+        fullPage: false,
+      },
+      story: {
+        wMm: 105,
+        hMm: 187,
+        padMm: 5,
+        framePadMm: 5,
+        h1Pt: 15,
+        subPt: 8,
+        bulletPt: 7.5,
+        heroMm: 48,
+        qrMm: 19,
+        fullPage: false,
+      },
+    };
+
+    const ps = physicalSpecs[formatId];
+    const isLand = Boolean(format.isLandscape);
+
+    const bodyContent = isLand
+      ? `
+      <div class="land-grid">
+        <div class="land-left">
+          <div>
+            <div class="brand">Spud The Piper • ${eyebrow}</div>
+            <h1>${headline}</h1>
+            <p class="sub" style="text-align:left;margin-top:4px;">${subheadline}</p>
+          </div>
+          <ul class="bullets">
+            ${[bullet1, bullet2, bullet3].filter(Boolean).map((b) => `<li><span class="star">★</span><span>${b}</span></li>`).join('')}
+          </ul>
+          <div class="contact" style="color:${theme.accentHex};">📞 ${phoneDisplay} &nbsp;•&nbsp; 🌐 ${websiteDisplay} &nbsp;•&nbsp; ✉️ ${emailDisplay}</div>
+        </div>
+        <div class="land-right">
+          <div class="hero-wrap" style="height:${showQrCode ? ps.heroMm : ps.hMm - 24}mm;"><img src="${absHeroImg}" alt="Spud The Piper" /></div>
+          ${showQrCode ? `<div class="qr-box">
+            <img src="${qrImageSrc}" alt="QR Code" />
+            <div class="qr-label">${qrLabel}</div>
+          </div>` : ''}
+        </div>
+      </div>`
+      : `
       <div class="top">
         <div class="brand">Spud The Piper • Scottish Highlands</div>
         <div class="eyebrow">${eyebrow}</div>
@@ -1147,11 +1197,11 @@ export const AdminMarketingStudio: React.FC = () => {
       </div>
       <div class="hero-wrap"><img src="${absHeroImg}" alt="Spud The Piper" /></div>
       <p class="sub">${subheadline}</p>
-      ${showAwards ? '<div class="awards">🏆 Winner: Wedding Excellence Award 2026 &nbsp;•&nbsp; ★ Confetti 2027 &amp; SWA 2027 Finalist</div>' : ''}
+      ${showAwards ? '<div class="awards">🏆 Winner: Wedding Excellence 2026 &nbsp;•&nbsp; ★ Confetti 2027 &amp; SWA 2027 Finalist</div>' : ''}
       <ul class="bullets">
         ${[bullet1, bullet2, bullet3].filter(Boolean).map((b) => `<li><span class="star">★</span><span>${b}</span></li>`).join('')}
       </ul>
-      ${selectedReview ? `<div class="review">★★★★★ "${selectedReview.comment.slice(0, 150)}" — <strong>${selectedReview.authorName}</strong></div>` : ''}
+      ${selectedReview && formatId !== 'fb_square' ? `<div class="review">★★★★★ "${selectedReview.comment.slice(0, 120)}" — <strong>${selectedReview.authorName}</strong></div>` : ''}
       <div class="footer">
         <div class="footer-info">
           ${promoBanner ? `<div class="promo">${promoBanner}</div>` : ''}
@@ -1163,7 +1213,90 @@ export const AdminMarketingStudio: React.FC = () => {
           <img src="${qrImageSrc}" alt="QR Code" />
           <div class="qr-label">${qrLabel}</div>
         </div>` : ''}
-      </div>
+      </div>`;
+
+    const html = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Spud The Piper — ${theme.label} (${format.shortLabel} • ${ps.wMm}x${ps.hMm}mm)</title>
+  <style>
+    @page { size: A4 portrait; margin: 0; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 210mm;
+      height: 297mm;
+      background: ${ps.fullPage ? theme.bgTo : '#ffffff'};
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+    }
+    .size-caption {
+      font-size: 9pt;
+      color: #64748b;
+      margin-bottom: 4mm;
+      font-weight: 600;
+    }
+    .sheet {
+      width: ${ps.wMm}mm;
+      height: ${ps.hMm}mm;
+      background: linear-gradient(145deg, ${theme.bgFrom} 0%, ${theme.bgVia} 50%, ${theme.bgTo} 100%);
+      color: #ffffff;
+      padding: ${ps.padMm}mm;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      ${ps.fullPage ? '' : 'outline: 0.4mm dashed #94a3b8;'}
+    }
+    .frame {
+      flex: 1;
+      border: 0.7mm solid ${theme.borderHex};
+      border-radius: 4mm;
+      padding: ${ps.framePadMm}mm;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 2.5mm;
+      overflow: hidden;
+    }
+    .top { text-align: center; }
+    .brand { color: ${theme.accentHex}; font-family: Georgia, serif; font-size: ${Math.max(7.5, ps.subPt * 0.85)}pt; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; }
+    .eyebrow { color: #e2e8f0; font-size: ${Math.max(6.5, ps.subPt * 0.72)}pt; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; margin-top: 1.2mm; }
+    h1 { font-family: Georgia, serif; font-size: ${ps.h1Pt}pt; line-height: 1.12; margin: 1.5mm 0 0 0; color: #ffffff; }
+    .hero-wrap { width: 100%; height: ${ps.heroMm}mm; border-radius: 3mm; overflow: hidden; border: 0.5mm solid ${theme.borderHex}; flex-shrink: 0; }
+    .hero-wrap img { width: 100%; height: 100%; object-fit: cover; object-position: ${imagePosX}% ${imagePosY}%; transform: scale(${imageZoom}); transform-origin: ${imagePosX}% ${imagePosY}%; }
+    .sub { text-align: center; font-size: ${ps.subPt}pt; line-height: 1.38; color: #cbd5e1; margin: 0; }
+    .awards { background: ${theme.accentSoft}; border: 0.35mm solid ${theme.borderHex}; color: ${theme.accentHex}; text-align: center; font-size: ${Math.max(6.5, ps.bulletPt * 0.85)}pt; font-weight: 700; padding: 1.5mm 2.5mm; border-radius: 2mm; flex-shrink: 0; }
+    .bullets { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 1.4mm; }
+    .bullets li { font-size: ${ps.bulletPt}pt; font-weight: 600; color: #f1f5f9; display: flex; gap: 1.8mm; line-height: 1.3; }
+    .bullets li span.star { color: ${theme.accentHex}; }
+    .review { background: rgba(255,255,255,0.06); border-left: 0.8mm solid ${theme.accentHex}; padding: 2mm 3mm; border-radius: 2mm; font-style: italic; font-size: ${Math.max(6.5, ps.bulletPt * 0.88)}pt; color: #fde68a; }
+    .footer { background: rgba(0,0,0,0.45); border: 0.4mm solid ${theme.borderHex}; border-radius: 3mm; padding: 3mm; display: flex; align-items: center; justify-content: space-between; gap: 3mm; flex-shrink: 0; }
+    .footer-info { flex: 1; min-width: 0; }
+    .promo { color: ${theme.accentHex}; font-weight: 800; font-size: ${Math.max(7.5, ps.bulletPt * 0.95)}pt; margin-bottom: 1mm; line-height: 1.2; }
+    .price { color: #34d399; font-weight: 800; font-size: ${Math.max(8.5, ps.bulletPt * 1.1)}pt; margin-bottom: 1mm; }
+    .contact { font-size: ${Math.max(7.5, ps.bulletPt * 0.95)}pt; font-weight: 700; color: #ffffff; }
+    .web { font-size: ${Math.max(6.5, ps.bulletPt * 0.82)}pt; color: #cbd5e1; margin-top: 0.6mm; }
+    .qr-box { background: #ffffff; padding: 1.6mm; border-radius: 2.2mm; text-align: center; width: ${ps.qrMm + 4}mm; flex-shrink: 0; }
+    .qr-box img { width: ${ps.qrMm}mm; height: ${ps.qrMm}mm; display: block; margin: 0 auto; }
+    .qr-label { color: #0f172a; font-size: 5.5pt; font-weight: 800; text-transform: uppercase; margin-top: 1mm; line-height: 1.15; }
+    .land-grid { display: flex; gap: 4mm; height: 100%; align-items: stretch; }
+    .land-left { flex: 1.45; display: flex; flex-direction: column; justify-content: space-between; }
+    .land-right { flex: 1; display: flex; flex-direction: column; justify-content: space-between; align-items: center; gap: 2.5mm; }
+    @media print {
+      .size-caption { display: none; }
+    }
+  </style>
+</head>
+<body>
+  ${ps.fullPage ? '' : `<div class="size-caption">Actual Print Size: ${format.shortLabel} (${ps.wMm}mm × ${ps.hMm}mm) — centered on A4 sheet</div>`}
+  <div class="sheet">
+    <div class="frame">
+      ${bodyContent}
     </div>
   </div>
   <script>
@@ -1179,7 +1312,7 @@ export const AdminMarketingStudio: React.FC = () => {
     logUserActivity(
       'content',
       'Opened Print / PDF Marketing Poster',
-      `${theme.label} (${format.shortLabel} • ${region.toUpperCase()})`
+      `${theme.label} (${format.shortLabel} • ${ps.wMm}x${ps.hMm}mm • ${region.toUpperCase()})`
     );
   };
 
