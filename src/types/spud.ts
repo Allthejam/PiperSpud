@@ -455,6 +455,7 @@ export interface ModulePermissions {
   notifications?: ModuleAccessLevel;
   guide?: ModuleAccessLevel;
   till?: ModuleAccessLevel;
+  marketing?: ModuleAccessLevel;
 }
 
 export interface UserPermissions {

@@ -16,6 +16,7 @@ import {
   Camera,
   Search,
   LayoutDashboard,
+  Megaphone,
 } from 'lucide-react';
 
 export interface GuideSection {
@@ -815,6 +816,49 @@ export const ADMIN_GUIDE_SECTIONS: GuideSection[] = [
       },
     ],
   },
+  {
+    id: 'marketing-studio',
+    title: '📣 19. Marketing & Poster Studio (A4/A5, Facebook & QR Codes)',
+    shortDesc:
+      'Create print-ready A4/A5 posters and Facebook/Instagram graphics from your live services, gallery, blog, reviews & awards — with tracked QR codes and UK/USA/Worldwide wording.',
+    icon: Megaphone,
+    badge: 'Print & Social Campaigns',
+    badgeColor: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
+    targetTab: 'marketing',
+    steps: [
+      {
+        title: 'Step 1: Choose an Event Theme & Target Region (UK, USA or Worldwide)',
+        description:
+          'Pick from 5 bespoke presets: Scottish Weddings, Burns Nights & Ceilidhs, Funerals & Memorials, Highland Bagpipe Experience, or Corporate & Golf. Toggle between Scotland/UK, USA/Abroad (Americanised wording & +44 phone format), or Worldwide in 1 click.',
+      },
+      {
+        title: 'Step 2: Pick Your Format Size (A4, A5, Facebook or Story)',
+        description:
+          'Switch live between A4 Poster, A5 Flyer, Facebook Square (1080×1080), Facebook Landscape (1200×630), or Instagram/FB Story (1080×1920).',
+      },
+      {
+        title: 'Step 3: Pull Live Content Straight From Your Database',
+        description:
+          'Use the dropdowns to auto-fill copy and prices from any Service Package, pull a Blog Story, pick a photo from your Gallery or Award Crests, and attach an approved 5-star client review quote.',
+      },
+      {
+        title: 'Step 4: Set Your Scannable QR Code & Export',
+        description:
+          'Choose where the QR code sends people (Live Booking Diary, Homepage, Highland Experience, Tunes, or Blog). Click "Download High-Res PNG" for Facebook/WhatsApp, "Print / Save PDF" for crisp A4/A5 printing, and "Copy Caption" for a ready-to-paste social media post.',
+        tip: 'Keep "Track QR scans in Google Analytics" ticked so you can see in Website Analytics how many people scanned each poster!',
+      },
+    ],
+    faq: [
+      {
+        q: 'How do I print an exact A4 or A5 poster?',
+        a: 'Select "A4 Poster" or "A5 Flyer" in Format Size, then click "Print / Save PDF". Your browser opens a clean print-ready sheet formatted to exact A4/A5 dimensions — choose Print or "Save as PDF".',
+      },
+      {
+        q: 'Can I make posters for US destination wedding clients?',
+        a: 'Yes! Click "🇺🇸 USA / Abroad" under Target Market & Wording to automatically switch to Americanised spelling, international +44 phone format, and destination-wedding messaging.',
+      },
+    ],
+  },
 ];
 
 /**
@@ -844,6 +888,7 @@ export const TAB_TO_GUIDE_SECTION_MAP: Record<string, string> = {
   attire: 'media-attire',
   partners: 'media-attire',
   seo: 'seo-studio',
+  marketing: 'marketing-studio',
 };
 
 /**
@@ -859,6 +904,7 @@ export const TAB_RELATED_GUIDE_SECTIONS: Record<string, string[]> = {
   videos: ['blog-hub', 'media-attire'],
   dashboard: ['dashboard-notifs', 'bookings', 'till-pos', 'mobile-app'],
   services: ['pricing', 'travel', 'visual-pencil'],
+  marketing: ['marketing-studio', 'blog-hub', 'pinterest', 'analytics-guide'],
 };
 
 export function getGuideSectionForTab(tabId: string): GuideSection {

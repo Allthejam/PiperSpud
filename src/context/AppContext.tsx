@@ -2845,6 +2845,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       'socialLinks': 'socialLinks',
       'security': 'security',
       'notifications': 'notifications',
+      'marketing': 'marketing',
       'guide': 'guide'
     };
     return map[moduleIdOrTab] || (moduleIdOrTab as keyof ModulePermissions);

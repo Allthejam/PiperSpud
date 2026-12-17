@@ -32,7 +32,8 @@ import {
   Video,
   BarChart3,
   Newspaper,
-  Lock
+  Lock,
+  Megaphone
 } from 'lucide-react';
 import { BrevoEmailModal } from './BrevoEmailModal';
 import { PayPalCheckoutModal } from './PayPalCheckoutModal';
@@ -82,6 +83,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ activeTab, setActiveTa
     { id: 'attire', label: 'Tartan & Attire Studio', icon: Shirt },
     { id: 'videos', label: 'Meet Spud Video Hub', icon: Video, badge: 'New' },
     { id: 'blog', label: "Spud's Blog & Video Studio", icon: Newspaper, badge: 'New' },
+    { id: 'marketing', label: 'Marketing & Poster Studio', icon: Megaphone, isProminent: true, badge: 'New' },
     { id: 'messages', label: 'Message Center', icon: MessageSquare, badgeCount: unreadChatCount },
     { id: 'gallery', label: 'Photo Gallery Manager', icon: Camera },
     { id: 'travel-expenses', label: 'Travel & Additional Expenses', icon: Compass },

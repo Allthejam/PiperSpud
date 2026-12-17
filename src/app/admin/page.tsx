@@ -27,6 +27,7 @@ import { AdminVideos } from '@/components/admin/AdminVideos';
 import { AdminBlog } from '@/components/admin/AdminBlog';
 import { AdminAnalytics } from '@/components/admin/AdminAnalytics';
 import { AdminTill } from '@/components/admin/AdminTill';
+import { AdminMarketingStudio } from '@/components/admin/AdminMarketingStudio';
 import { AdminPinGate } from '@/components/admin/AdminPinGate';
 import { AdminLoginModal } from '@/components/AdminLoginModal';
 import { ShieldAlert, ArrowLeft, RefreshCw, AlertTriangle, Loader2, Lock } from 'lucide-react';
@@ -221,6 +222,7 @@ export default function AdminPage() {
             {activeTab === 'attire' && <AdminAttire />}
             {activeTab === 'videos' && <AdminVideos />}
             {activeTab === 'blog' && <AdminBlog />}
+            {activeTab === 'marketing' && <AdminMarketingStudio />}
             {activeTab === 'travel-expenses' && <AdminTravelExpenses />}
             {activeTab === 'diary' && <AdminDiary />}
             {activeTab === 'bookings' && <AdminBookings />}

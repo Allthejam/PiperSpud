@@ -56,6 +56,7 @@ export const ALL_ADMIN_MODULES: AdminModuleMeta[] = [
 
   // 3. Content & Media
   { id: 'blog', tabId: 'blog', label: "Spud's Blog & Video Studio", group: 'Content & Media', description: 'Highland stories, castle performance recaps & YouTube videos' },
+  { id: 'marketing', tabId: 'marketing', label: 'Marketing & Poster Studio', group: 'Content & Media', description: 'Create A4/A5 print posters, Facebook graphics, QR codes & UK/USA campaigns' },
   { id: 'gallery', tabId: 'gallery', label: 'Photo & Event Gallery', group: 'Content & Media', description: 'Upload, tag and organize high-res performance photos' },
   { id: 'tunes', tabId: 'tunes', label: 'Bagpipe Tunes & Jukebox', group: 'Content & Media', description: 'Audio recordings, ceremony tunes & audio sampler' },
   { id: 'videos', tabId: 'videos', label: 'Meet Spud Video Hub', group: 'Content & Media', description: 'Featured performance video playlists & speaking clips' },
