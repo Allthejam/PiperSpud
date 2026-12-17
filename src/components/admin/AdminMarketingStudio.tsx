@@ -1105,61 +1105,61 @@ export const AdminMarketingStudio: React.FC = () => {
       a4: {
         wMm: 210,
         hMm: 297,
-        padMm: 9,
-        framePadMm: 9,
-        h1Pt: 25,
-        subPt: 11.5,
-        bulletPt: 10.5,
-        heroMm: 78,
-        qrMm: 28,
+        padMm: 8,
+        framePadMm: 8,
+        h1Pt: 23,
+        subPt: 10.5,
+        bulletPt: 10,
+        heroMm: 74,
+        qrMm: 26,
         fullPage: true,
       },
       a5: {
         wMm: 148,
         hMm: 210,
-        padMm: 6,
-        framePadMm: 6,
-        h1Pt: 18,
-        subPt: 9,
-        bulletPt: 8.5,
-        heroMm: 52,
-        qrMm: 22,
+        padMm: 5.5,
+        framePadMm: 5.5,
+        h1Pt: 16.5,
+        subPt: 8.5,
+        bulletPt: 8,
+        heroMm: 48,
+        qrMm: 20,
         fullPage: false,
       },
       fb_square: {
         wMm: 135,
         hMm: 135,
-        padMm: 5,
-        framePadMm: 5,
-        h1Pt: 14.5,
-        subPt: 7.5,
-        bulletPt: 7.5,
-        heroMm: 34,
-        qrMm: 19,
+        padMm: 4.5,
+        framePadMm: 4.5,
+        h1Pt: 13,
+        subPt: 7,
+        bulletPt: 7,
+        heroMm: 30,
+        qrMm: 17,
         fullPage: false,
       },
       fb_landscape: {
         wMm: 190,
         hMm: 100,
         padMm: 4.5,
-        framePadMm: 5,
-        h1Pt: 15,
-        subPt: 8,
-        bulletPt: 7.5,
-        heroMm: 42,
-        qrMm: 20,
+        framePadMm: 4.5,
+        h1Pt: 14,
+        subPt: 7.5,
+        bulletPt: 7,
+        heroMm: 38,
+        qrMm: 18,
         fullPage: false,
       },
       story: {
         wMm: 105,
         hMm: 187,
-        padMm: 5,
-        framePadMm: 5,
-        h1Pt: 15,
-        subPt: 8,
-        bulletPt: 7.5,
-        heroMm: 48,
-        qrMm: 19,
+        padMm: 4.5,
+        framePadMm: 4.5,
+        h1Pt: 14,
+        subPt: 7.5,
+        bulletPt: 7,
+        heroMm: 44,
+        qrMm: 17,
         fullPage: false,
       },
     };
@@ -1182,7 +1182,7 @@ export const AdminMarketingStudio: React.FC = () => {
           <div class="contact" style="color:${theme.accentHex};">📞 ${phoneDisplay} &nbsp;•&nbsp; 🌐 ${websiteDisplay} &nbsp;•&nbsp; ✉️ ${emailDisplay}</div>
         </div>
         <div class="land-right">
-          <div class="hero-wrap" style="height:${showQrCode ? ps.heroMm : ps.hMm - 24}mm;"><img src="${absHeroImg}" alt="Spud The Piper" /></div>
+          <div class="hero-wrap" style="flex:1 1 0;min-height:18mm;max-height:${showQrCode ? ps.heroMm : ps.hMm - 20}mm;"><img src="${absHeroImg}" alt="Spud The Piper" /></div>
           ${showQrCode ? `<div class="qr-box">
             <img src="${qrImageSrc}" alt="QR Code" />
             <div class="qr-label">${qrLabel}</div>
@@ -1260,30 +1260,30 @@ export const AdminMarketingStudio: React.FC = () => {
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 2.5mm;
+      gap: 1.8mm;
       overflow: hidden;
     }
-    .top { text-align: center; }
-    .brand { color: ${theme.accentHex}; font-family: Georgia, serif; font-size: ${Math.max(7.5, ps.subPt * 0.85)}pt; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; }
-    .eyebrow { color: #e2e8f0; font-size: ${Math.max(6.5, ps.subPt * 0.72)}pt; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; margin-top: 1.2mm; }
-    h1 { font-family: Georgia, serif; font-size: ${ps.h1Pt}pt; line-height: 1.12; margin: 1.5mm 0 0 0; color: #ffffff; }
-    .hero-wrap { width: 100%; height: ${ps.heroMm}mm; border-radius: 3mm; overflow: hidden; border: 0.5mm solid ${theme.borderHex}; flex-shrink: 0; }
+    .top { text-align: center; flex-shrink: 0; }
+    .brand { color: ${theme.accentHex}; font-family: Georgia, serif; font-size: ${Math.max(7, ps.subPt * 0.85)}pt; font-weight: 800; letter-spacing: 1.4px; text-transform: uppercase; }
+    .eyebrow { color: #e2e8f0; font-size: ${Math.max(6, ps.subPt * 0.72)}pt; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; margin-top: 1mm; }
+    h1 { font-family: Georgia, serif; font-size: ${ps.h1Pt}pt; line-height: 1.1; margin: 1.2mm 0 0 0; color: #ffffff; }
+    .hero-wrap { width: 100%; flex: 1 1 0; min-height: 18mm; max-height: ${ps.heroMm}mm; border-radius: 3mm; overflow: hidden; border: 0.5mm solid ${theme.borderHex}; }
     .hero-wrap img { width: 100%; height: 100%; object-fit: cover; object-position: ${imagePosX}% ${imagePosY}%; transform: scale(${imageZoom}); transform-origin: ${imagePosX}% ${imagePosY}%; }
-    .sub { text-align: center; font-size: ${ps.subPt}pt; line-height: 1.38; color: #cbd5e1; margin: 0; }
-    .awards { background: ${theme.accentSoft}; border: 0.35mm solid ${theme.borderHex}; color: ${theme.accentHex}; text-align: center; font-size: ${Math.max(6.5, ps.bulletPt * 0.85)}pt; font-weight: 700; padding: 1.5mm 2.5mm; border-radius: 2mm; flex-shrink: 0; }
-    .bullets { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 1.4mm; }
-    .bullets li { font-size: ${ps.bulletPt}pt; font-weight: 600; color: #f1f5f9; display: flex; gap: 1.8mm; line-height: 1.3; }
+    .sub { text-align: center; font-size: ${ps.subPt}pt; line-height: 1.32; color: #cbd5e1; margin: 0; flex-shrink: 0; }
+    .awards { background: ${theme.accentSoft}; border: 0.35mm solid ${theme.borderHex}; color: ${theme.accentHex}; text-align: center; font-size: ${Math.max(6, ps.bulletPt * 0.85)}pt; font-weight: 700; padding: 1.2mm 2mm; border-radius: 2mm; flex-shrink: 0; }
+    .bullets { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 1.1mm; flex-shrink: 0; }
+    .bullets li { font-size: ${ps.bulletPt}pt; font-weight: 600; color: #f1f5f9; display: flex; gap: 1.5mm; line-height: 1.25; }
     .bullets li span.star { color: ${theme.accentHex}; }
-    .review { background: rgba(255,255,255,0.06); border-left: 0.8mm solid ${theme.accentHex}; padding: 2mm 3mm; border-radius: 2mm; font-style: italic; font-size: ${Math.max(6.5, ps.bulletPt * 0.88)}pt; color: #fde68a; }
-    .footer { background: rgba(0,0,0,0.45); border: 0.4mm solid ${theme.borderHex}; border-radius: 3mm; padding: 3mm; display: flex; align-items: center; justify-content: space-between; gap: 3mm; flex-shrink: 0; }
+    .review { background: rgba(255,255,255,0.06); border-left: 0.8mm solid ${theme.accentHex}; padding: 1.5mm 2.5mm; border-radius: 2mm; font-style: italic; font-size: ${Math.max(6, ps.bulletPt * 0.85)}pt; color: #fde68a; flex-shrink: 0; }
+    .footer { background: rgba(0,0,0,0.45); border: 0.4mm solid ${theme.borderHex}; border-radius: 3mm; padding: 2.2mm 2.6mm; display: flex; align-items: center; justify-content: space-between; gap: 2.5mm; flex-shrink: 0; }
     .footer-info { flex: 1; min-width: 0; }
-    .promo { color: ${theme.accentHex}; font-weight: 800; font-size: ${Math.max(7.5, ps.bulletPt * 0.95)}pt; margin-bottom: 1mm; line-height: 1.2; }
-    .price { color: #34d399; font-weight: 800; font-size: ${Math.max(8.5, ps.bulletPt * 1.1)}pt; margin-bottom: 1mm; }
-    .contact { font-size: ${Math.max(7.5, ps.bulletPt * 0.95)}pt; font-weight: 700; color: #ffffff; }
-    .web { font-size: ${Math.max(6.5, ps.bulletPt * 0.82)}pt; color: #cbd5e1; margin-top: 0.6mm; }
-    .qr-box { background: #ffffff; padding: 1.6mm; border-radius: 2.2mm; text-align: center; width: ${ps.qrMm + 4}mm; flex-shrink: 0; }
+    .promo { color: ${theme.accentHex}; font-weight: 800; font-size: ${Math.max(7, ps.bulletPt * 0.92)}pt; margin-bottom: 0.8mm; line-height: 1.18; }
+    .price { color: #34d399; font-weight: 800; font-size: ${Math.max(8, ps.bulletPt * 1.05)}pt; margin-bottom: 0.8mm; }
+    .contact { font-size: ${Math.max(7, ps.bulletPt * 0.92)}pt; font-weight: 700; color: #ffffff; }
+    .web { font-size: ${Math.max(6, ps.bulletPt * 0.8)}pt; color: #cbd5e1; margin-top: 0.5mm; }
+    .qr-box { background: #ffffff; padding: 1.4mm; border-radius: 2mm; text-align: center; width: ${ps.qrMm + 3.5}mm; flex-shrink: 0; }
     .qr-box img { width: ${ps.qrMm}mm; height: ${ps.qrMm}mm; display: block; margin: 0 auto; }
-    .qr-label { color: #0f172a; font-size: 5.5pt; font-weight: 800; text-transform: uppercase; margin-top: 1mm; line-height: 1.15; }
+    .qr-label { color: #0f172a; font-size: 5pt; font-weight: 800; text-transform: uppercase; margin-top: 0.8mm; line-height: 1.1; }
     .land-grid { display: flex; gap: 4mm; height: 100%; align-items: stretch; }
     .land-left { flex: 1.45; display: flex; flex-direction: column; justify-content: space-between; }
     .land-right { flex: 1; display: flex; flex-direction: column; justify-content: space-between; align-items: center; gap: 2.5mm; }
