@@ -449,6 +449,7 @@ export const AdminMarketingStudio: React.FC = () => {
   const [priceText, setPriceText] = useState<string>('From £350');
   const [selectedReviewId, setSelectedReviewId] = useState<string>('none');
 
+  const [showQrCode, setShowQrCode] = useState<boolean>(true);
   const [qrPath, setQrPath] = useState<string>('/booking');
   const [customQrUrl, setCustomQrUrl] = useState<string>('');
   const [qrLabel, setQrLabel] = useState<string>(initialPreset.defaultQrLabel);
@@ -564,6 +565,7 @@ export const AdminMarketingStudio: React.FC = () => {
     setPriceMode(pricingConfig?.hidePrices ? 'poa' : 'price');
     setPriceText('From £350');
     setSelectedReviewId('none');
+    setShowQrCode(true);
     setQrPath('/booking');
     setCustomQrUrl('');
     setQrLabel(def.defaultQrLabel);
@@ -780,7 +782,7 @@ export const AdminMarketingStudio: React.FC = () => {
 
       const [heroImg, qrImg] = await Promise.all([
         loadCanvasImage(selectedImageUrl),
-        loadCanvasImage(qrImageSrc),
+        showQrCode ? loadCanvasImage(qrImageSrc) : Promise.resolve(null),
       ]);
 
       const innerX = pad + Math.round(W * 0.04);
@@ -818,9 +820,9 @@ export const AdminMarketingStudio: React.FC = () => {
           curY = drawWrappedText(ctx, b, innerX + 26, curY, leftW - 26, 24, 2) + 4;
         });
 
-        // Right side: Hero photo + QR box
+        // Right side: Hero photo + optional QR box
         if (heroImg) {
-          const imgH = 260;
+          const imgH = showQrCode ? 260 : H - pad * 2 - 90;
           ctx.save();
           ctx.beginPath();
           ctx.rect(rightX, pad + 35, rightW, imgH);
@@ -837,8 +839,8 @@ export const AdminMarketingStudio: React.FC = () => {
           ctx.strokeRect(rightX, pad + 35, rightW, imgH);
         }
 
-        // QR Code card bottom-right
-        if (qrImg) {
+        // QR Code card bottom-right (only if enabled)
+        if (showQrCode && qrImg) {
           const qrSize = 148;
           const qrX = rightX + Math.round((rightW - qrSize) / 2);
           const qrY = H - pad - qrSize - 68;
@@ -888,7 +890,7 @@ export const AdminMarketingStudio: React.FC = () => {
 
         // Hero Photo
         const photoH = Math.round(
-          H * (formatId === 'fb_square' ? 0.27 : formatId === 'story' ? 0.30 : 0.28)
+          H * (formatId === 'fb_square' ? 0.22 : formatId === 'story' ? 0.26 : 0.28)
         );
         const photoY = curY + Math.round(14 * scaleF);
         if (heroImg) {
@@ -970,53 +972,57 @@ export const AdminMarketingStudio: React.FC = () => {
           );
         }
 
-        // Bottom Footer Box with Price/Promo + QR Code
-        const footerH = Math.round(formatId === 'fb_square' ? 190 * scaleF : 230 * scaleF);
-        const footerY = H - pad - footerH - Math.round(18 * scaleF);
+        // Bottom Footer Box with Price/Promo + Optional QR Code
+        const footerH = Math.round(formatId === 'fb_square' ? 168 * scaleF : 220 * scaleF);
+        const footerY = H - pad - footerH - Math.round(16 * scaleF);
         ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
         ctx.fillRect(innerX, footerY, innerW, footerH);
         ctx.strokeStyle = theme.borderHex;
         ctx.lineWidth = 2;
         ctx.strokeRect(innerX, footerY, innerW, footerH);
 
-        const qrSize = Math.round(footerH - 44 * scaleF);
-        const qrX = innerX + innerW - qrSize - Math.round(22 * scaleF);
+        const qrSize = Math.round(footerH - 36 * scaleF);
+        const qrX = innerX + innerW - qrSize - Math.round(20 * scaleF);
         const qrY = footerY + Math.round((footerH - qrSize) / 2);
 
-        if (qrImg) {
+        if (showQrCode && qrImg) {
           ctx.fillStyle = '#ffffff';
-          ctx.fillRect(qrX - 8, qrY - 8, qrSize + 16, qrSize + 16);
+          ctx.fillRect(qrX - 6, qrY - 6, qrSize + 12, qrSize + 12);
           ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize);
         }
 
         const textLeftX = innerX + Math.round(24 * scaleF);
-        const textMaxW = qrX - textLeftX - Math.round(26 * scaleF);
-        let fY = footerY + Math.round(44 * scaleF);
+        const textMaxW = showQrCode
+          ? qrX - textLeftX - Math.round(24 * scaleF)
+          : innerW - Math.round(48 * scaleF);
+        let fY = footerY + Math.round(38 * scaleF);
 
         if (promoBanner.trim()) {
           ctx.fillStyle = theme.accentHex;
-          ctx.font = `bold ${Math.round(20 * scaleF)}px system-ui, sans-serif`;
-          fY = drawWrappedText(ctx, promoBanner, textLeftX, fY, textMaxW, Math.round(26 * scaleF), 2);
+          ctx.font = `bold ${Math.round(19 * scaleF)}px system-ui, sans-serif`;
+          fY = drawWrappedText(ctx, promoBanner, textLeftX, fY, textMaxW, Math.round(24 * scaleF), 2);
         }
 
         if (effectivePricePill) {
           ctx.fillStyle = '#34d399';
-          ctx.font = `bold ${Math.round(22 * scaleF)}px system-ui, sans-serif`;
-          ctx.fillText(effectivePricePill, textLeftX, fY + Math.round(10 * scaleF));
-          fY += Math.round(36 * scaleF);
+          ctx.font = `bold ${Math.round(20 * scaleF)}px system-ui, sans-serif`;
+          ctx.fillText(effectivePricePill, textLeftX, fY + Math.round(8 * scaleF));
+          fY += Math.round(30 * scaleF);
         }
 
         ctx.fillStyle = '#ffffff';
-        ctx.font = `bold ${Math.round(21 * scaleF)}px system-ui, sans-serif`;
-        ctx.fillText(`📞 ${phoneDisplay}`, textLeftX, fY + Math.round(14 * scaleF));
+        ctx.font = `bold ${Math.round(20 * scaleF)}px system-ui, sans-serif`;
+        ctx.fillText(`📞 ${phoneDisplay}`, textLeftX, fY + Math.round(12 * scaleF));
 
         ctx.fillStyle = '#cbd5e1';
-        ctx.font = `${Math.round(18 * scaleF)}px system-ui, sans-serif`;
-        ctx.fillText(`🌐 ${websiteDisplay}  •  ${emailDisplay}`, textLeftX, fY + Math.round(44 * scaleF));
+        ctx.font = `${Math.round(17 * scaleF)}px system-ui, sans-serif`;
+        ctx.fillText(`🌐 ${websiteDisplay}  •  ${emailDisplay}`, textLeftX, fY + Math.round(38 * scaleF));
 
-        ctx.fillStyle = theme.accentHex;
-        ctx.font = `bold ${Math.round(15 * scaleF)}px system-ui, sans-serif`;
-        ctx.fillText(`→ ${qrLabel}`, textLeftX, footerY + footerH - Math.round(18 * scaleF));
+        if (showQrCode) {
+          ctx.fillStyle = theme.accentHex;
+          ctx.font = `bold ${Math.round(14 * scaleF)}px system-ui, sans-serif`;
+          ctx.fillText(`→ ${qrLabel}`, textLeftX, footerY + footerH - Math.round(14 * scaleF));
+        }
       }
 
       const dataUrl = canvas.toDataURL('image/png');
@@ -1127,10 +1133,10 @@ export const AdminMarketingStudio: React.FC = () => {
           <div class="contact">📞 ${phoneDisplay}</div>
           <div class="web">🌐 ${websiteDisplay} &nbsp;•&nbsp; ✉️ ${emailDisplay}</div>
         </div>
-        <div class="qr-box">
+        ${showQrCode ? `<div class="qr-box">
           <img src="${qrImageSrc}" alt="QR Code" />
           <div class="qr-label">${qrLabel}</div>
-        </div>
+        </div>` : ''}
       </div>
     </div>
   </div>
@@ -1593,57 +1599,73 @@ export const AdminMarketingStudio: React.FC = () => {
 
             {/* Smart QR Code Target */}
             <div className="pt-3 border-t border-tartan-border/70 space-y-2.5">
-              <label className="text-xs font-extrabold uppercase tracking-wider text-tartan-gold flex items-center gap-1.5">
-                <QrCode className="w-3.5 h-3.5" />
-                <span>6. Smart Scannable QR Code Destination</span>
-              </label>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <label className="text-xs font-extrabold uppercase tracking-wider text-tartan-gold flex items-center gap-1.5">
+                  <QrCode className="w-3.5 h-3.5" />
+                  <span>6. Smart Scannable QR Code</span>
+                </label>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <select
-                  value={qrPath}
-                  onChange={(e) => setQrPath(e.target.value)}
-                  className="bg-tartan-dark border border-tartan-border rounded-xl px-3 py-2 text-xs text-white"
-                >
-                  <option value="/booking">📅 Live Booking Diary (/booking)</option>
-                  <option value="/">🏠 Website Homepage (/)</option>
-                  <option value="/services">🎵 Services &amp; Packages (/services)</option>
-                  <option value="/experience">🏴󠁧󠁢󠁳󠁣󠁴󠁿 Highland Bagpipe Experience (/experience)</option>
-                  <option value="/tunes">🎶 Bagpipe Tunes Directory (/tunes)</option>
-                  <option value="/blog">📰 Spud&apos;s Blog &amp; Stories (/blog)</option>
-                  <option value="custom">🔗 Custom Website URL...</option>
-                </select>
-
-                <input
-                  type="text"
-                  value={qrLabel}
-                  onChange={(e) => setQrLabel(e.target.value)}
-                  placeholder="QR Call-to-Action Label"
-                  className="bg-tartan-dark border border-tartan-border rounded-xl px-3 py-2 text-xs text-white"
-                />
+                <label className="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-tartan-dark border border-tartan-border text-[11px] font-bold text-white cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={showQrCode}
+                    onChange={(e) => setShowQrCode(e.target.checked)}
+                    className="rounded border-tartan-gold text-tartan-gold focus:ring-tartan-gold"
+                  />
+                  <span>Include QR Code on Poster</span>
+                </label>
               </div>
 
-              {qrPath === 'custom' && (
-                <input
-                  type="url"
-                  value={customQrUrl}
-                  onChange={(e) => setCustomQrUrl(e.target.value)}
-                  placeholder="https://www.spudthepiper.com/..."
-                  className="w-full bg-tartan-dark border border-tartan-border rounded-xl px-3 py-2 text-xs text-white"
-                />
-              )}
+              {showQrCode && (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <select
+                      value={qrPath}
+                      onChange={(e) => setQrPath(e.target.value)}
+                      className="bg-tartan-dark border border-tartan-border rounded-xl px-3 py-2 text-xs text-white"
+                    >
+                      <option value="/booking">📅 Live Booking Diary (/booking)</option>
+                      <option value="/">🏠 Website Homepage (/)</option>
+                      <option value="/services">🎵 Services &amp; Packages (/services)</option>
+                      <option value="/experience">🏴󠁧󠁢󠁳󠁣󠁴󠁿 Highland Bagpipe Experience (/experience)</option>
+                      <option value="/tunes">🎶 Bagpipe Tunes Directory (/tunes)</option>
+                      <option value="/blog">📰 Spud&apos;s Blog &amp; Stories (/blog)</option>
+                      <option value="custom">🔗 Custom Website URL...</option>
+                    </select>
 
-              <label className="flex items-start gap-2 text-[11px] text-gray-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={includeUtm}
-                  onChange={(e) => setIncludeUtm(e.target.checked)}
-                  className="mt-0.5 rounded border-tartan-border text-tartan-gold"
-                />
-                <span>
-                  Track QR scans automatically in <strong>Website Analytics &amp; Traffic</strong> &amp; Google Analytics 4{' '}
-                  <span className="text-gray-400">(campaign: <code className="text-tartan-gold">{presetId}_{region}</code>)</span>
-                </span>
-              </label>
+                    <input
+                      type="text"
+                      value={qrLabel}
+                      onChange={(e) => setQrLabel(e.target.value)}
+                      placeholder="QR Call-to-Action Label"
+                      className="bg-tartan-dark border border-tartan-border rounded-xl px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+
+                  {qrPath === 'custom' && (
+                    <input
+                      type="url"
+                      value={customQrUrl}
+                      onChange={(e) => setCustomQrUrl(e.target.value)}
+                      placeholder="https://www.spudthepiper.com/..."
+                      className="w-full bg-tartan-dark border border-tartan-border rounded-xl px-3 py-2 text-xs text-white"
+                    />
+                  )}
+
+                  <label className="flex items-start gap-2 text-[11px] text-gray-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={includeUtm}
+                      onChange={(e) => setIncludeUtm(e.target.checked)}
+                      className="mt-0.5 rounded border-tartan-border text-tartan-gold"
+                    />
+                    <span>
+                      Track QR scans automatically in <strong>Website Analytics &amp; Traffic</strong> &amp; Google Analytics 4{' '}
+                      <span className="text-gray-400">(campaign: <code className="text-tartan-gold">{presetId}_{region}</code>)</span>
+                    </span>
+                  </label>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -1705,17 +1727,25 @@ export const AdminMarketingStudio: React.FC = () => {
               ref={previewRef}
               className={`w-full ${
                 formatId === 'story'
-                  ? 'max-w-[340px]'
+                  ? 'max-w-[360px] p-3'
+                  : formatId === 'fb_square'
+                  ? 'max-w-[520px] p-3'
                   : formatId === 'fb_landscape'
-                  ? 'max-w-full'
-                  : 'max-w-[520px]'
-              } ${format.aspectCss} rounded-2xl shadow-2xl overflow-hidden p-4 sm:p-5 flex flex-col`}
+                  ? 'max-w-full p-4'
+                  : 'max-w-[520px] p-4 sm:p-5'
+              } ${format.aspectCss} rounded-2xl shadow-2xl overflow-hidden flex flex-col`}
               style={{
                 background: `linear-gradient(145deg, ${theme.bgFrom} 0%, ${theme.bgVia} 50%, ${theme.bgTo} 100%)`,
               }}
             >
               <div
-                className="flex-1 rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-2.5 overflow-hidden"
+                className={`flex-1 rounded-xl flex flex-col justify-between overflow-hidden ${
+                  formatId === 'fb_square'
+                    ? 'p-3 gap-1.5'
+                    : formatId === 'story'
+                    ? 'p-3.5 gap-2'
+                    : 'p-4 sm:p-5 gap-2.5'
+                }`}
                 style={{ border: `2px solid ${theme.borderHex}` }}
               >
                 {format.isLandscape ? (
@@ -1790,28 +1820,36 @@ export const AdminMarketingStudio: React.FC = () => {
                           <span>{isImageLocked ? 'Locked' : 'Drag • Lock'}</span>
                         </button>
                       </div>
-                      <div className="bg-white rounded-xl p-1.5 text-center shadow">
-                        <img src={qrImageSrc} alt="QR Code" className="w-20 h-20 mx-auto" />
-                        <p className="text-[8px] font-extrabold text-slate-900 uppercase mt-0.5 leading-tight max-w-[90px]">
-                          {qrLabel}
-                        </p>
-                      </div>
+                      {showQrCode && (
+                        <div className="bg-white rounded-xl p-1.5 text-center shadow">
+                          <img src={qrImageSrc} alt="QR Code" className="w-16 h-16 sm:w-20 sm:h-20 mx-auto" />
+                          <p className="text-[8px] font-extrabold text-slate-900 uppercase mt-0.5 leading-tight max-w-[90px]">
+                            {qrLabel}
+                          </p>
+                        </div>
+                      )}
                     </div>
                   </div>
                 ) : (
                   /* Portrait / Square / Story Live Preview */
                   <>
-                    <div className="text-center space-y-1">
+                    <div className="text-center space-y-0.5 shrink-0">
                       <p
-                        className="text-[10px] font-extrabold uppercase tracking-[0.2em] font-serif"
+                        className="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-[0.2em] font-serif"
                         style={{ color: theme.accentHex }}
                       >
                         Spud The Piper • Scottish Highlands
                       </p>
-                      <p className="text-[9px] font-bold uppercase tracking-wider text-gray-300">
+                      <p className="text-[8px] sm:text-[9px] font-bold uppercase tracking-wider text-gray-300 line-clamp-1">
                         {eyebrow}
                       </p>
-                      <h3 className="text-base sm:text-xl font-extrabold text-white font-serif leading-tight">
+                      <h3
+                        className={`font-extrabold text-white font-serif leading-tight ${
+                          formatId === 'fb_square' || formatId === 'story'
+                            ? 'text-sm sm:text-base line-clamp-2'
+                            : 'text-base sm:text-xl'
+                        }`}
+                      >
                         {headline}
                       </h3>
                     </div>
@@ -1822,7 +1860,11 @@ export const AdminMarketingStudio: React.FC = () => {
                       onPointerUp={handlePhotoPointerUp}
                       onPointerCancel={handlePhotoPointerUp}
                       className={`relative w-full ${
-                        formatId === 'fb_square' ? 'h-32 sm:h-36' : 'h-36 sm:h-48'
+                        formatId === 'fb_square'
+                          ? 'h-24 sm:h-28'
+                          : formatId === 'story'
+                          ? 'h-32 sm:h-36'
+                          : 'h-36 sm:h-48'
                       } rounded-xl overflow-hidden shrink-0 select-none touch-none group ${
                         isImageLocked ? 'cursor-default' : isDraggingPhoto ? 'cursor-grabbing' : 'cursor-grab'
                       }`}
@@ -1846,24 +1888,34 @@ export const AdminMarketingStudio: React.FC = () => {
                           e.stopPropagation();
                           setIsImageLocked((prev) => !prev);
                         }}
-                        className={`absolute top-2 right-2 px-2.5 py-1 rounded-lg text-[10px] font-extrabold flex items-center gap-1 shadow backdrop-blur-sm transition ${
+                        className={`absolute top-1.5 right-1.5 px-2 py-0.5 rounded-lg text-[9px] font-extrabold flex items-center gap-1 shadow backdrop-blur-sm transition ${
                           isImageLocked
                             ? 'bg-emerald-950/90 text-emerald-300 border border-emerald-500/60'
                             : 'bg-black/75 text-amber-200 border border-amber-400/60 opacity-90 group-hover:opacity-100'
                         }`}
                       >
-                        {isImageLocked ? <Lock className="w-3 h-3" /> : <Move className="w-3 h-3" />}
-                        <span>{isImageLocked ? 'Locked (Click to Unlock)' : 'Drag to Slide • Click to Lock'}</span>
+                        {isImageLocked ? <Lock className="w-2.5 h-2.5" /> : <Move className="w-2.5 h-2.5" />}
+                        <span>{isImageLocked ? 'Locked' : 'Drag • Lock'}</span>
                       </button>
                     </div>
 
-                    <p className="text-[11px] text-gray-200 text-center leading-snug line-clamp-3">
+                    <p
+                      className={`text-gray-200 text-center leading-snug ${
+                        formatId === 'fb_square' || formatId === 'story'
+                          ? 'text-[10px] line-clamp-2'
+                          : 'text-[11px] line-clamp-3'
+                      }`}
+                    >
                       {subheadline}
                     </p>
 
                     {showAwards && (
                       <div
-                        className="rounded-lg px-2.5 py-1.5 text-center text-[9px] sm:text-[10px] font-extrabold"
+                        className={`rounded-lg px-2 text-center font-extrabold shrink-0 ${
+                          formatId === 'fb_square' || formatId === 'story'
+                            ? 'py-1 text-[8px] sm:text-[9px]'
+                            : 'py-1.5 text-[9px] sm:text-[10px]'
+                        }`}
                         style={{
                           background: theme.accentSoft,
                           border: `1px solid ${theme.borderHex}`,
@@ -1874,60 +1926,74 @@ export const AdminMarketingStudio: React.FC = () => {
                       </div>
                     )}
 
-                    <ul className="space-y-1 text-[10px] sm:text-[11px] text-gray-100 font-semibold">
+                    <ul
+                      className={`text-gray-100 font-semibold ${
+                        formatId === 'fb_square' || formatId === 'story'
+                          ? 'space-y-0.5 text-[9px] sm:text-[10px]'
+                          : 'space-y-1 text-[10px] sm:text-[11px]'
+                      }`}
+                    >
                       {[bullet1, bullet2, bullet3].filter(Boolean).map((b, i) => (
                         <li key={i} className="flex items-start gap-1.5">
                           <span style={{ color: theme.accentHex }}>★</span>
-                          <span className="line-clamp-2">{b}</span>
+                          <span className={formatId === 'fb_square' ? 'line-clamp-1' : 'line-clamp-2'}>{b}</span>
                         </li>
                       ))}
                     </ul>
 
                     {selectedReview && formatId !== 'fb_square' && (
                       <div
-                        className="rounded-lg px-2.5 py-1.5 text-[10px] italic text-amber-200 bg-white/5"
+                        className="rounded-lg px-2.5 py-1 text-[9px] sm:text-[10px] italic text-amber-200 bg-white/5 shrink-0"
                         style={{ borderLeft: `3px solid ${theme.accentHex}` }}
                       >
-                        ★★★★★ &ldquo;{selectedReview.comment.slice(0, 110)}…&rdquo; —{' '}
+                        ★★★★★ &ldquo;{selectedReview.comment.slice(0, 95)}…&rdquo; —{' '}
                         <strong className="not-italic text-white">{selectedReview.authorName}</strong>
                       </div>
                     )}
 
-                    {/* Bottom Contact + QR Bar */}
+                    {/* Bottom Contact + Optional QR Bar */}
                     <div
-                      className="rounded-xl p-2.5 sm:p-3 bg-black/45 flex items-center justify-between gap-3"
+                      className={`rounded-xl bg-black/45 flex items-center justify-between gap-2.5 shrink-0 ${
+                        formatId === 'fb_square' || formatId === 'story' ? 'p-2' : 'p-2.5 sm:p-3'
+                      }`}
                       style={{ border: `1.5px solid ${theme.borderHex}` }}
                     >
                       <div className="min-w-0 space-y-0.5">
                         {promoBanner && (
                           <p
-                            className="text-[10px] sm:text-[11px] font-extrabold leading-tight"
+                            className="text-[9px] sm:text-[10px] font-extrabold leading-tight line-clamp-2"
                             style={{ color: theme.accentHex }}
                           >
                             {promoBanner}
                           </p>
                         )}
                         {effectivePricePill && (
-                          <p className="text-xs font-extrabold text-emerald-400">
+                          <p className="text-[11px] sm:text-xs font-extrabold text-emerald-400">
                             {effectivePricePill}
                           </p>
                         )}
-                        <p className="text-[11px] font-bold text-white">📞 {phoneDisplay}</p>
-                        <p className="text-[9px] sm:text-[10px] text-gray-300 truncate">
+                        <p className="text-[10px] sm:text-[11px] font-bold text-white">📞 {phoneDisplay}</p>
+                        <p className="text-[9px] text-gray-300 truncate">
                           🌐 {websiteDisplay} • {emailDisplay}
                         </p>
                       </div>
 
-                      <div className="bg-white rounded-lg p-1.5 text-center shrink-0 shadow">
-                        <img
-                          src={qrImageSrc}
-                          alt="Scan QR Code"
-                          className="w-16 h-16 sm:w-20 sm:h-20 mx-auto"
-                        />
-                        <p className="text-[7px] sm:text-[8px] font-extrabold text-slate-900 uppercase mt-0.5 leading-tight max-w-[80px]">
-                          {qrLabel}
-                        </p>
-                      </div>
+                      {showQrCode && (
+                        <div className="bg-white rounded-lg p-1 text-center shrink-0 shadow">
+                          <img
+                            src={qrImageSrc}
+                            alt="Scan QR Code"
+                            className={`${
+                              formatId === 'fb_square' || formatId === 'story'
+                                ? 'w-14 h-14'
+                                : 'w-16 h-16 sm:w-20 sm:h-20'
+                            } mx-auto`}
+                          />
+                          <p className="text-[7px] font-extrabold text-slate-900 uppercase mt-0.5 leading-tight max-w-[74px]">
+                            {qrLabel}
+                          </p>
+                        </div>
+                      )}
                     </div>
                   </>
                 )}
