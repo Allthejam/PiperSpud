@@ -139,6 +139,11 @@ export const AdminAnalytics: React.FC = () => {
                 {isLive ? '● Live GA4 Data Active' : '● GA4 Tracking (Preview & Setup Mode)'}
               </span>
 
+              {/* Public Traffic Filter Badge */}
+              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full border bg-sky-950/70 text-sky-300 border-sky-600/50">
+                Public Visitors Only (/admin hidden)
+              </span>
+
               {lastUpdated && (
                 <span className="text-[11px] text-gray-500">
                   Updated: {lastUpdated}

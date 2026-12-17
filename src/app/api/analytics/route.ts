@@ -142,7 +142,31 @@ export async function GET(request: NextRequest) {
     else if (range === '30d') startDate = '30daysAgo';
     else if (range === '90d') startDate = '90daysAgo';
 
-    // 1. Fetch Real-time Report
+    // Exclude all Back Office (/admin) traffic so metrics reflect real public visitors only
+    const publicOnlyFilter = {
+      notExpression: {
+        filter: {
+          fieldName: 'pagePath',
+          stringFilter: {
+            matchType: 'BEGINS_WITH' as const,
+            value: '/admin',
+            caseSensitive: false,
+          },
+        },
+      },
+    };
+
+    const isAdminScreen = (label: string) => {
+      const lower = (label || '').toLowerCase();
+      return (
+        lower.startsWith('/admin') ||
+        lower.includes('/admin/') ||
+        lower.includes('back office') ||
+        lower.includes('admin panel')
+      );
+    };
+
+    // 1. Fetch Real-time Report (public visitors only)
     let realtimeData = {
       activeUsers: 0,
       activePages: [] as { path: string; activeUsers: number }[],
@@ -156,11 +180,16 @@ export async function GET(request: NextRequest) {
         dimensions: [{ name: 'unifiedScreenName' }]
       });
 
-      const totalActive = (rtResponse.rows || []).reduce((acc: number, r: any) => {
+      const publicRtRows = (rtResponse.rows || []).filter((r: any) => {
+        const screen = r.dimensionValues?.[0]?.value || '';
+        return !isAdminScreen(screen);
+      });
+
+      const totalActive = publicRtRows.reduce((acc: number, r: any) => {
         return acc + parseInt(r.metricValues?.[0]?.value || '0', 10);
       }, 0);
 
-      const activePages = (rtResponse.rows || []).map((r: any) => ({
+      const activePages = publicRtRows.map((r: any) => ({
         path: r.dimensionValues?.[0]?.value || '/',
         activeUsers: parseInt(r.metricValues?.[0]?.value || '0', 10)
       })).slice(0, 5);
@@ -180,10 +209,11 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(rtPayload);
     }
 
-    // 2. Fetch Aggregated Metrics & Timeline
+    // 2. Fetch Aggregated Metrics & Timeline (excluding /admin)
     const [overviewResponse] = await client.runReport({
       property: `properties/${propertyId}`,
       dateRanges: [{ startDate, endDate: 'today' }],
+      dimensionFilter: publicOnlyFilter,
       metrics: [
         { name: 'activeUsers' },
         { name: 'sessions' },
@@ -204,30 +234,35 @@ export async function GET(request: NextRequest) {
     const secs = Math.round(avgSecs % 60);
     const avgSessionDuration = `${mins}m ${secs}s`;
 
-    // 3. Fetch Top Pages
+    // 3. Fetch Top Pages (excluding /admin)
     const [pagesResponse] = await client.runReport({
       property: `properties/${propertyId}`,
       dateRanges: [{ startDate, endDate: 'today' }],
+      dimensionFilter: publicOnlyFilter,
       dimensions: [{ name: 'pagePath' }, { name: 'pageTitle' }],
       metrics: [{ name: 'screenPageViews' }],
       orderBys: [{ metric: { metricName: 'screenPageViews' }, desc: true }],
-      limit: 7
+      limit: 10
     });
 
-    const topPages = (pagesResponse.rows || []).map((r: any) => {
-      const views = parseInt(r.metricValues?.[0]?.value || '0', 10);
-      return {
-        path: r.dimensionValues?.[0]?.value || '/',
-        title: r.dimensionValues?.[1]?.value || r.dimensionValues?.[0]?.value || 'Page',
-        views,
-        percentage: pageViews > 0 ? parseFloat(((views / pageViews) * 100).toFixed(1)) : 0
-      };
-    });
+    const topPages = (pagesResponse.rows || [])
+      .map((r: any) => {
+        const views = parseInt(r.metricValues?.[0]?.value || '0', 10);
+        return {
+          path: r.dimensionValues?.[0]?.value || '/',
+          title: r.dimensionValues?.[1]?.value || r.dimensionValues?.[0]?.value || 'Page',
+          views,
+          percentage: pageViews > 0 ? parseFloat(((views / pageViews) * 100).toFixed(1)) : 0
+        };
+      })
+      .filter((p: any) => !isAdminScreen(p.path) && !isAdminScreen(p.title))
+      .slice(0, 7);
 
-    // 4. Fetch Traffic Sources
+    // 4. Fetch Traffic Sources (excluding /admin)
     const [sourcesResponse] = await client.runReport({
       property: `properties/${propertyId}`,
       dateRanges: [{ startDate, endDate: 'today' }],
+      dimensionFilter: publicOnlyFilter,
       dimensions: [{ name: 'sessionDefaultChannelGroup' }],
       metrics: [{ name: 'sessions' }],
       orderBys: [{ metric: { metricName: 'sessions' }, desc: true }],
@@ -243,10 +278,11 @@ export async function GET(request: NextRequest) {
       };
     });
 
-    // 5. Fetch Countries
+    // 5. Fetch Countries (excluding /admin)
     const [countryResponse] = await client.runReport({
       property: `properties/${propertyId}`,
       dateRanges: [{ startDate, endDate: 'today' }],
+      dimensionFilter: publicOnlyFilter,
       dimensions: [{ name: 'country' }],
       metrics: [{ name: 'activeUsers' }],
       orderBys: [{ metric: { metricName: 'activeUsers' }, desc: true }],
@@ -262,10 +298,11 @@ export async function GET(request: NextRequest) {
       };
     });
 
-    // 6. Fetch Devices
+    // 6. Fetch Devices (excluding /admin)
     const [deviceResponse] = await client.runReport({
       property: `properties/${propertyId}`,
       dateRanges: [{ startDate, endDate: 'today' }],
+      dimensionFilter: publicOnlyFilter,
       dimensions: [{ name: 'deviceCategory' }],
       metrics: [{ name: 'activeUsers' }],
       orderBys: [{ metric: { metricName: 'activeUsers' }, desc: true }]
