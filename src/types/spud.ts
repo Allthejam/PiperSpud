@@ -392,6 +392,9 @@ export interface EmailCampaign {
   heading: string;
   bodyContent: string;
   heroImageUrl?: string;
+  heroImagePosX?: number;
+  heroImagePosY?: number;
+  heroImageZoom?: number;
   ctaText?: string;
   ctaUrl?: string;
   segment: 'all' | 'bookings_only' | 'enquiries_only' | 'weddings' | 'corporate' | 'subscribers';
@@ -417,6 +420,9 @@ export interface BroadcastAuditEntry {
   heading: string;
   bodyContent: string;
   heroImageUrl?: string;
+  heroImagePosX?: number;
+  heroImagePosY?: number;
+  heroImageZoom?: number;
   ctaText?: string;
   ctaUrl?: string;
   segment: string;

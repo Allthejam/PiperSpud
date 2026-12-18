@@ -33,6 +33,8 @@ export async function POST(req: NextRequest) {
         ? campaign.heroImageUrl
         : `${publicBaseUrl}${campaign.heroImageUrl.startsWith('/') ? '' : '/'}${campaign.heroImageUrl}`
       : '';
+    const heroPosX = typeof campaign.heroImagePosX === 'number' ? campaign.heroImagePosX : 50;
+    const heroPosY = typeof campaign.heroImagePosY === 'number' ? campaign.heroImagePosY : 50;
 
     // Build rich HTML email for the seasonal broadcast
     const generateHtml = (contactName: string, recipientEmail: string) => `
@@ -45,7 +47,7 @@ export async function POST(req: NextRequest) {
         <div style="background-color: #131d33; padding: 24px; border-radius: 12px; border: 1px solid #1e293b; margin-bottom: 24px;">
           ${resolvedHeroImage ? `
             <div style="margin: 0 0 20px 0; text-align: center;">
-              <img src="${resolvedHeroImage}" alt="${campaign.heading || 'Spud The Piper'}" style="width: 100%; max-width: 560px; max-height: 280px; object-fit: cover; border-radius: 10px; border: 1px solid #c5a059; display: block; margin: 0 auto;" />
+              <img src="${resolvedHeroImage}" alt="${campaign.heading || 'Spud The Piper'}" style="width: 100%; max-width: 560px; max-height: 280px; object-fit: cover; object-position: ${heroPosX}% ${heroPosY}%; border-radius: 10px; border: 1px solid #c5a059; display: block; margin: 0 auto;" />
             </div>
           ` : ''}
           <h2 style="color: #f1f5f9; font-size: 20px; font-family: Georgia, serif; margin-top: 0; border-left: 3px solid #c5a059; padding-left: 12px;">

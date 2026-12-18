@@ -29,11 +29,15 @@ import {
   ChevronDown,
   ChevronUp,
   ShieldCheck,
-  Image as ImageIcon
+  Image as ImageIcon,
+  Lock,
+  Unlock,
+  Move
 } from 'lucide-react';
 import { MailingContact, EmailCampaign, BroadcastAuditEntry } from '@/types/spud';
 import { deduplicateAndMergeContacts, normalizeEmail } from '@/lib/mailingDeduplicator';
 import { initialCampaigns } from '@/lib/initialData';
+import { uploadToStorage } from '@/lib/firebase';
 
 export const AdminMailingList: React.FC = () => {
   const { 
@@ -80,6 +84,96 @@ export const AdminMailingList: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'contacts' | 'composer' | 'history'>('composer');
   const [excludedEmails, setExcludedEmails] = useState<string[]>([]);
   const [expandedAuditId, setExpandedAuditId] = useState<string | null>(null);
+  const [heroPosX, setHeroPosX] = useState<number>(50);
+  const [heroPosY, setHeroPosY] = useState<number>(50);
+  const [heroZoom, setHeroZoom] = useState<number>(1);
+  const [isHeroLocked, setIsHeroLocked] = useState<boolean>(false);
+  const [isDraggingHero, setIsDraggingHero] = useState<boolean>(false);
+  const heroDragRef = React.useRef<{ x: number; y: number; startX: number; startY: number } | null>(null);
+
+  const handleHeroPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isHeroLocked) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setIsDraggingHero(true);
+    heroDragRef.current = { x: e.clientX, y: e.clientY, startX: heroPosX, startY: heroPosY };
+  };
+
+  const handleHeroPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isHeroLocked || !isDraggingHero || !heroDragRef.current) return;
+    const dx = e.clientX - heroDragRef.current.x;
+    const dy = e.clientY - heroDragRef.current.y;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const sx = rect.width > 0 ? 100 / rect.width : 0.4;
+    const sy = rect.height > 0 ? 100 / rect.height : 0.4;
+    setHeroPosX(Math.max(0, Math.min(100, Math.round(heroDragRef.current.startX - dx * sx))));
+    setHeroPosY(Math.max(0, Math.min(100, Math.round(heroDragRef.current.startY - dy * sy))));
+  };
+
+  const handleHeroPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (heroDragRef.current) {
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch (err) {}
+    }
+    setIsDraggingHero(false);
+    heroDragRef.current = null;
+  };
+
+  // Bake cropped/panned/zoomed newsletter header image to Firebase Storage so Gmail, Outlook & Apple Mail display the exact locked crop
+  const bakeFramedNewsletterImage = async (
+    srcUrl: string,
+    posX: number,
+    posY: number,
+    zoom: number
+  ): Promise<string> => {
+    try {
+      const isExternal =
+        (srcUrl.startsWith('https://') || srcUrl.startsWith('http://')) &&
+        typeof window !== 'undefined' &&
+        !srcUrl.startsWith(window.location.origin);
+      const loadUrl = isExternal
+        ? `/api/marketing/image-proxy?url=${encodeURIComponent(srcUrl)}`
+        : srcUrl;
+
+      const img = await new Promise<HTMLImageElement | null>((resolve) => {
+        const el = new Image();
+        el.crossOrigin = 'anonymous';
+        el.onload = () => resolve(el);
+        el.onerror = () => resolve(null);
+        el.src = loadUrl;
+      });
+      if (!img) return srcUrl;
+
+      const W = 1120;
+      const H = 480;
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return srcUrl;
+
+      const scale = Math.max(W / img.width, H / img.height) * zoom;
+      const dw = img.width * scale;
+      const dh = img.height * scale;
+      const drawX = (W - dw) * (posX / 100);
+      const drawY = (H - dh) * (posY / 100);
+      ctx.fillStyle = '#0d1527';
+      ctx.fillRect(0, 0, W, H);
+      ctx.drawImage(img, drawX, drawY, dw, dh);
+
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.9)
+      );
+      if (!blob) return srcUrl;
+
+      const file = new File([blob], `newsletter-banner-${Date.now()}.jpg`, { type: 'image/jpeg' });
+      const uploadedUrl = await uploadToStorage(file, 'newsletters');
+      return uploadedUrl || srcUrl;
+    } catch (err) {
+      console.warn('Could not bake custom cropped newsletter banner, using original URL:', err);
+      return srcUrl;
+    }
+  };
 
   // Sync & Deduplication state
   const [isSyncingCrm, setIsSyncingCrm] = useState(false);
@@ -317,7 +411,34 @@ export const AdminMailingList: React.FC = () => {
     setDispatchResult(null);
 
     try {
-      const res = await dispatchBroadcastCampaign(activeCampaign, targetRecipients);
+      let campaignToSend: EmailCampaign = {
+        ...activeCampaign,
+        heroImagePosX: heroPosX,
+        heroImagePosY: heroPosY,
+        heroImageZoom: heroZoom,
+      };
+
+      // If user panned or zoomed the chosen image, bake the exact cropped banner so Outlook/Gmail display it identically
+      if (
+        activeCampaign.heroImageUrl &&
+        (heroPosX !== 50 || heroPosY !== 50 || heroZoom !== 1)
+      ) {
+        const bakedUrl = await bakeFramedNewsletterImage(
+          activeCampaign.heroImageUrl,
+          heroPosX,
+          heroPosY,
+          heroZoom
+        );
+        campaignToSend = {
+          ...campaignToSend,
+          heroImageUrl: bakedUrl,
+          heroImagePosX: 50,
+          heroImagePosY: 50,
+          heroImageZoom: 1,
+        };
+      }
+
+      const res = await dispatchBroadcastCampaign(campaignToSend, targetRecipients);
       setIsDispatching(false);
       if (res?.success) {
         setDispatchResult({
@@ -633,21 +754,49 @@ export const AdminMailingList: React.FC = () => {
                     <ImageIcon className="w-3.5 h-3.5" />
                     <span>Personalised Header Photo (Optional — From Your Database)</span>
                   </label>
-                  {activeCampaign.heroImageUrl && (
-                    <button
-                      type="button"
-                      onClick={() => setActiveCampaign({ ...activeCampaign, heroImageUrl: undefined })}
-                      className="text-[11px] text-red-300 hover:text-red-200 underline font-semibold"
-                    >
-                      Remove Image
-                    </button>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {activeCampaign.heroImageUrl && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setIsHeroLocked((prev) => !prev)}
+                          className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold uppercase tracking-wider border flex items-center gap-1 transition ${
+                            isHeroLocked
+                              ? 'bg-emerald-950/90 text-emerald-300 border-emerald-500/60'
+                              : 'bg-amber-950/80 text-amber-200 border-amber-500/60 hover:bg-amber-900'
+                          }`}
+                        >
+                          {isHeroLocked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
+                          <span>{isHeroLocked ? 'Locked' : 'Unlocked (Drag)'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveCampaign({ ...activeCampaign, heroImageUrl: undefined });
+                            setHeroPosX(50);
+                            setHeroPosY(50);
+                            setHeroZoom(1);
+                            setIsHeroLocked(false);
+                          }}
+                          className="text-[11px] text-red-300 hover:text-red-200 underline font-semibold"
+                        >
+                          Remove Image
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-2 overflow-x-auto pb-1.5">
                   <button
                     type="button"
-                    onClick={() => setActiveCampaign({ ...activeCampaign, heroImageUrl: undefined })}
+                    onClick={() => {
+                      setActiveCampaign({ ...activeCampaign, heroImageUrl: undefined });
+                      setHeroPosX(50);
+                      setHeroPosY(50);
+                      setHeroZoom(1);
+                      setIsHeroLocked(false);
+                    }}
                     className={`h-14 px-3 rounded-xl border-2 text-[10px] font-bold shrink-0 transition flex flex-col items-center justify-center ${
                       !activeCampaign.heroImageUrl
                         ? 'border-tartan-gold bg-tartan-gold/15 text-tartan-gold'
@@ -664,7 +813,13 @@ export const AdminMailingList: React.FC = () => {
                       <button
                         key={`${img.url}-${idx}`}
                         type="button"
-                        onClick={() => setActiveCampaign({ ...activeCampaign, heroImageUrl: img.url })}
+                        onClick={() => {
+                          setActiveCampaign({ ...activeCampaign, heroImageUrl: img.url });
+                          setHeroPosX(50);
+                          setHeroPosY(50);
+                          setHeroZoom(1);
+                          setIsHeroLocked(false);
+                        }}
                         className={`w-16 h-14 rounded-xl overflow-hidden border-2 shrink-0 transition relative ${
                           isSelected
                             ? 'border-tartan-gold ring-2 ring-tartan-gold/40 scale-105'
@@ -681,6 +836,81 @@ export const AdminMailingList: React.FC = () => {
                     );
                   })}
                 </div>
+
+                {activeCampaign.heroImageUrl && (
+                  <div className="bg-tartan-card/80 rounded-xl p-2.5 border border-tartan-border/80 space-y-2">
+                    <div className="flex items-center justify-between text-[10px] text-gray-300">
+                      <span className="flex items-center gap-1 font-bold text-tartan-gold">
+                        <Move className="w-3 h-3" />
+                        <span>
+                          {isHeroLocked
+                            ? 'Header photo locked in place'
+                            : 'Drag directly on the preview image (right) or adjust sliders:'}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isHeroLocked}
+                        onClick={() => {
+                          setHeroPosX(50);
+                          setHeroPosY(50);
+                          setHeroZoom(1);
+                        }}
+                        className="text-[10px] text-gray-400 hover:text-white underline disabled:opacity-40"
+                      >
+                        Center
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2.5 text-[10px] text-gray-400">
+                      <label className="space-y-0.5">
+                        <span className="flex justify-between">
+                          <span>Left / Right</span>
+                          <strong className="text-gray-200">{heroPosX}%</strong>
+                        </span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          disabled={isHeroLocked}
+                          value={heroPosX}
+                          onChange={(e) => setHeroPosX(Number(e.target.value))}
+                          className="w-full accent-amber-400 disabled:opacity-40"
+                        />
+                      </label>
+                      <label className="space-y-0.5">
+                        <span className="flex justify-between">
+                          <span>Up / Down</span>
+                          <strong className="text-gray-200">{heroPosY}%</strong>
+                        </span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          disabled={isHeroLocked}
+                          value={heroPosY}
+                          onChange={(e) => setHeroPosY(Number(e.target.value))}
+                          className="w-full accent-amber-400 disabled:opacity-40"
+                        />
+                      </label>
+                      <label className="space-y-0.5">
+                        <span className="flex justify-between">
+                          <span>Zoom</span>
+                          <strong className="text-gray-200">{Math.round(heroZoom * 100)}%</strong>
+                        </span>
+                        <input
+                          type="range"
+                          min={1}
+                          max={2.2}
+                          step={0.05}
+                          disabled={isHeroLocked}
+                          value={heroZoom}
+                          onChange={(e) => setHeroZoom(Number(e.target.value))}
+                          className="w-full accent-amber-400 disabled:opacity-40"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div>
@@ -811,12 +1041,42 @@ export const AdminMailingList: React.FC = () => {
               {/* Email Content Box */}
               <div className="bg-[#141e30] rounded-2xl p-5 border border-slate-800 space-y-4">
                 {activeCampaign.heroImageUrl && (
-                  <div className="rounded-xl overflow-hidden border border-tartan-gold/60 shadow-md">
+                  <div
+                    onPointerDown={handleHeroPointerDown}
+                    onPointerMove={handleHeroPointerMove}
+                    onPointerUp={handleHeroPointerUp}
+                    onPointerCancel={handleHeroPointerUp}
+                    className={`relative h-44 rounded-xl overflow-hidden border border-tartan-gold/60 shadow-md select-none touch-none group ${
+                      isHeroLocked ? 'cursor-default' : isDraggingHero ? 'cursor-grabbing' : 'cursor-grab'
+                    }`}
+                  >
                     <img
                       src={activeCampaign.heroImageUrl}
                       alt={activeCampaign.heading || 'Newsletter Banner'}
-                      className="w-full max-h-44 object-cover bg-white"
+                      draggable={false}
+                      className="w-full h-full object-cover bg-white pointer-events-none"
+                      style={{
+                        objectPosition: `${heroPosX}% ${heroPosY}%`,
+                        transform: `scale(${heroZoom})`,
+                        transformOrigin: `${heroPosX}% ${heroPosY}%`,
+                      }}
                     />
+                    <button
+                      type="button"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setIsHeroLocked((prev) => !prev);
+                      }}
+                      className={`absolute top-2 right-2 px-2.5 py-1 rounded-lg text-[10px] font-extrabold flex items-center gap-1 shadow backdrop-blur-sm transition ${
+                        isHeroLocked
+                          ? 'bg-emerald-950/90 text-emerald-300 border border-emerald-500/60'
+                          : 'bg-black/75 text-amber-200 border border-amber-400/60 opacity-90 group-hover:opacity-100'
+                      }`}
+                    >
+                      {isHeroLocked ? <Lock className="w-3 h-3" /> : <Move className="w-3 h-3" />}
+                      <span>{isHeroLocked ? 'Locked (Click to Unlock)' : 'Drag to Slide • Click to Lock'}</span>
+                    </button>
                   </div>
                 )}
 
