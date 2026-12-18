@@ -391,6 +391,7 @@ export interface EmailCampaign {
   previewText?: string;
   heading: string;
   bodyContent: string;
+  heroImageUrl?: string;
   ctaText?: string;
   ctaUrl?: string;
   segment: 'all' | 'bookings_only' | 'enquiries_only' | 'weddings' | 'corporate' | 'subscribers';
@@ -415,6 +416,7 @@ export interface BroadcastAuditEntry {
   subject: string;
   heading: string;
   bodyContent: string;
+  heroImageUrl?: string;
   ctaText?: string;
   ctaUrl?: string;
   segment: string;

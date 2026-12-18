@@ -28,7 +28,8 @@ import {
   AlertCircle,
   ChevronDown,
   ChevronUp,
-  ShieldCheck
+  ShieldCheck,
+  Image as ImageIcon
 } from 'lucide-react';
 import { MailingContact, EmailCampaign, BroadcastAuditEntry } from '@/types/spud';
 import { deduplicateAndMergeContacts, normalizeEmail } from '@/lib/mailingDeduplicator';
@@ -48,8 +49,31 @@ export const AdminMailingList: React.FC = () => {
     optInContact,
     optOutEmails,
     deduplicateAndCleanMailingList,
-    bookings
+    bookings,
+    galleryItems,
+    blogPosts,
+    spudProfileAvatar
   } = useApp();
+
+  const availableNewsletterImages = React.useMemo(() => {
+    const items: { label: string; url: string }[] = [];
+    const seen = new Set<string>();
+    const add = (label: string, url?: string) => {
+      if (!url || seen.has(url)) return;
+      seen.add(url);
+      items.push({ label, url });
+    };
+    if (spudProfileAvatar) add('Spud Profile', spudProfileAvatar);
+    add('Main Hero Banner', '/og-image.jpg');
+    add('Winner 2026 Crest', '/wedding-excellence-award-winner-2026.jpg');
+    add('Confetti 2027 Finalist', '/confetti-wedding-awards-2027-finalist.jpg');
+    add('SWA 2027 Finalist', '/scottish-wedding-awards-2027-finalist.jpg');
+    (galleryItems || []).slice(0, 14).forEach((g) => add(g.title || 'Gallery Photo', g.imageUrl));
+    (blogPosts || []).slice(0, 8).forEach((p) => {
+      if (p.featuredImageUrl) add(`Blog: ${p.title.slice(0, 22)}`, p.featuredImageUrl);
+    });
+    return items;
+  }, [galleryItems, blogPosts, spudProfileAvatar]);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [filterTag, setFilterTag] = useState<string>('all');
@@ -602,6 +626,63 @@ export const AdminMailingList: React.FC = () => {
                 />
               </div>
 
+              {/* Optional Personalised Banner Image Picker from Database */}
+              <div className="p-3.5 bg-tartan-dark rounded-2xl border border-tartan-border space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <label className="text-xs font-semibold text-tartan-gold flex items-center gap-1.5">
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    <span>Personalised Header Photo (Optional — From Your Database)</span>
+                  </label>
+                  {activeCampaign.heroImageUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveCampaign({ ...activeCampaign, heroImageUrl: undefined })}
+                      className="text-[11px] text-red-300 hover:text-red-200 underline font-semibold"
+                    >
+                      Remove Image
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2 overflow-x-auto pb-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setActiveCampaign({ ...activeCampaign, heroImageUrl: undefined })}
+                    className={`h-14 px-3 rounded-xl border-2 text-[10px] font-bold shrink-0 transition flex flex-col items-center justify-center ${
+                      !activeCampaign.heroImageUrl
+                        ? 'border-tartan-gold bg-tartan-gold/15 text-tartan-gold'
+                        : 'border-tartan-border bg-tartan-card text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    <X className="w-3.5 h-3.5 mb-0.5" />
+                    <span>No Image</span>
+                  </button>
+
+                  {availableNewsletterImages.map((img, idx) => {
+                    const isSelected = activeCampaign.heroImageUrl === img.url;
+                    return (
+                      <button
+                        key={`${img.url}-${idx}`}
+                        type="button"
+                        onClick={() => setActiveCampaign({ ...activeCampaign, heroImageUrl: img.url })}
+                        className={`w-16 h-14 rounded-xl overflow-hidden border-2 shrink-0 transition relative ${
+                          isSelected
+                            ? 'border-tartan-gold ring-2 ring-tartan-gold/40 scale-105'
+                            : 'border-tartan-border opacity-75 hover:opacity-100'
+                        }`}
+                        title={img.label}
+                      >
+                        <img
+                          src={img.url}
+                          alt={img.label}
+                          className="w-full h-full object-cover bg-white"
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs font-semibold text-tartan-gold mb-1.5">
                   Main Email Heading *
@@ -729,6 +810,16 @@ export const AdminMailingList: React.FC = () => {
 
               {/* Email Content Box */}
               <div className="bg-[#141e30] rounded-2xl p-5 border border-slate-800 space-y-4">
+                {activeCampaign.heroImageUrl && (
+                  <div className="rounded-xl overflow-hidden border border-tartan-gold/60 shadow-md">
+                    <img
+                      src={activeCampaign.heroImageUrl}
+                      alt={activeCampaign.heading || 'Newsletter Banner'}
+                      className="w-full max-h-44 object-cover bg-white"
+                    />
+                  </div>
+                )}
+
                 <h4 className="text-base font-serif font-bold text-white border-l-2 border-tartan-gold pl-2.5">
                   {activeCampaign.heading || 'Festive Highland Greetings'}
                 </h4>
