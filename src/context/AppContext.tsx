@@ -519,8 +519,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 displayName: user.displayName || existingUser?.displayName || cleanEmail.split('@')[0],
                 avatarUrl: user.photoURL || existingUser?.avatarUrl || undefined,
                 role: (cleanEmail === 'piperspud@gmail.com' || existingUser?.role === 'owner') ? 'owner' : (existingUser?.role || 'admin'),
-                isOnline: true,
-                status: 'online',
+                // Live chat stays OFFLINE by default on login — only goes Online when manually toggled by Spud
+                isOnline: false,
+                status: 'offline',
                 lastActive: new Date().toISOString(),
                 lastLogin: new Date().toISOString(),
                 addedAt: existingUser?.addedAt || new Date().toISOString(),
@@ -529,10 +530,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
               try {
                 await setDoc(doc(db, 'users', userDocId), JSON.parse(JSON.stringify(userRecord)), { merge: true });
-                if (cleanEmail === 'piperspud@gmail.com' || userRecord.role === 'owner') {
-                  setIsSpudOnlineState(true);
-                  await setDoc(doc(db, 'settings', 'chat_status'), { isSpudOnline: true, updatedAt: new Date().toISOString() }, { merge: true });
-                }
+                // Do NOT auto-set live chat Online on login — Spud must manually click "Go Online"
               } catch (e) {
                 console.warn('Could not sync user profile to Firestore:', e);
               }
@@ -2057,37 +2055,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               });
             }
 
-            // Check if any admin or owner is currently online
-            const onlineAdmins = remoteUsers.filter(u => {
-              if (!u || !u.isOnline) return false;
-              if (u.lastActive) {
-                const diffMin = (Date.now() - new Date(u.lastActive).getTime()) / (1000 * 60);
-                if (diffMin > 60) return false;
-              }
-              return true;
-            });
-
-            if (onlineAdmins.length === 0) {
-              setIsSpudOnlineState(false);
+            // Sync Spud's avatar only — live chat online/offline status is controlled strictly by manual toggle & settings/chat_status
+            const spudRemote = remoteUsers.find(u => u && (((u.email || '').toLowerCase() === 'piperspud@gmail.com') || u.role === 'owner'));
+            if (spudRemote?.avatarUrl) {
+              setSpudProfileAvatarState(spudRemote.avatarUrl);
               if (typeof window !== 'undefined') {
                 try {
-                  localStorage.setItem(`${LOCAL_STORAGE_PREFIX}spud_online`, 'false');
+                  localStorage.setItem(`${LOCAL_STORAGE_PREFIX}spud_avatar`, spudRemote.avatarUrl);
                 } catch (e) {}
-              }
-            } else {
-              const spudRemote = remoteUsers.find(u => u && (((u.email || '').toLowerCase() === 'piperspud@gmail.com') || u.role === 'owner'));
-              if (spudRemote) {
-                if (typeof spudRemote.isOnline === 'boolean') {
-                  setIsSpudOnlineState(spudRemote.isOnline);
-                }
-                if (spudRemote.avatarUrl) {
-                  setSpudProfileAvatarState(spudRemote.avatarUrl);
-                  if (typeof window !== 'undefined') {
-                    try {
-                      localStorage.setItem(`${LOCAL_STORAGE_PREFIX}spud_avatar`, spudRemote.avatarUrl);
-                    } catch (e) {}
-                  }
-                }
               }
             }
           }
@@ -3239,19 +3214,52 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const lockBackOfficePin = useCallback(
-    (options?: { redirectHome?: boolean; reason?: string }) => {
+    async (options?: { redirectHome?: boolean; reason?: string }) => {
       if (typeof window !== 'undefined') {
         try {
           sessionStorage.removeItem(`${LOCAL_STORAGE_PREFIX}pin_unlocked_for`);
+          localStorage.setItem(`${LOCAL_STORAGE_PREFIX}spud_online`, 'false');
         } catch (e) {}
       }
       setIsPinUnlocked(false);
+      // Automatically switch Live Chat back to Offline on inactivity or manual lock
+      setIsSpudOnlineState(false);
+
+      if (db) {
+        try {
+          const nowIso = new Date().toISOString();
+          await setDoc(
+            doc(db, 'settings', 'chat_status'),
+            {
+              isSpudOnline: false,
+              updatedAt: nowIso,
+              offlineReason:
+                options?.reason === 'inactivity'
+                  ? 'Auto-switched offline due to inactivity'
+                  : 'Back Office locked',
+            },
+            { merge: true }
+          );
+          const spudUser = (usersRef.current || []).find(
+            (u) => u && (((u.email || '').toLowerCase().trim() === 'piperspud@gmail.com') || u.role === 'owner')
+          );
+          const spudDocId = spudUser?.id || 'user_piperspud_gmail_com';
+          await setDoc(
+            doc(db, 'users', spudDocId),
+            { isOnline: false, status: 'offline', lastActive: nowIso },
+            { merge: true }
+          );
+        } catch (e) {
+          console.warn('Could not set chat_status offline on lock:', e);
+        }
+      }
+
       logUserActivity(
         'auth',
         options?.reason === 'inactivity' ? 'Auto-Locked Back Office (Inactivity)' : 'Locked Back Office (PIN)',
         options?.reason === 'inactivity'
-          ? 'No activity detected after 30s countdown — redirected to main website'
-          : 'Manually locked Back Office PIN screen'
+          ? 'No activity detected after 30s countdown — Live Chat switched Offline & redirected to main website'
+          : 'Manually locked Back Office PIN screen & switched Live Chat Offline'
       );
       if (options?.redirectHome && typeof window !== 'undefined') {
         window.location.href = '/';
@@ -5089,6 +5097,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         console.warn('Firestore setSpudOnline error:', e);
       }
     }
+    logUserActivity(
+      'messages',
+      online ? 'Manually Set Live Chat Online' : 'Manually Set Live Chat Offline',
+      online ? 'Spud manually switched Live Chat to Online' : 'Spud manually switched Live Chat to Offline'
+    );
     // Note: Online/offline notifications intentionally omitted per user request
   };
 

@@ -387,7 +387,7 @@ export const ADMIN_GUIDE_SECTIONS: GuideSection[] = [
         title: 'Step 3: Send Instant Replies or Email Replies',
         description:
           'Type your message and hit Enter, click a pre-written Quick Response, or click "Send Direct Email" to reply via Brevo. Your replies are automatically labeled with who sent them (Spud vs Developer).',
-        tip: 'You can toggle your live status between "Online & Piping" and "Away / Performing" at the top of the Message Center.',
+        tip: 'Live Chat starts Offline by default whenever you sign in. Click "Go Online" in the Message Center only when you are ready to chat — and it automatically switches back to Offline when you log out or if the Back Office auto-locks after inactivity.',
       },
       {
         title: 'Step 4: Click "Mark Resolved" When Finished',
