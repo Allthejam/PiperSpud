@@ -95,6 +95,14 @@ export default function PartnersPage() {
 
   const currentPartnersList = (partners && partners.length > 0) ? partners : initialPartners;
 
+  const dynamicCategories = React.useMemo(() => {
+    const set = new Set<string>(CATEGORIES);
+    currentPartnersList.forEach((p) => {
+      if (p?.category && p.category.trim()) set.add(p.category.trim());
+    });
+    return Array.from(set);
+  }, [currentPartnersList]);
+
   const filteredPartners = currentPartnersList.filter((partner) => {
     const matchesCategory = selectedCategory === 'All Partners & Apps' || partner.category === selectedCategory;
     const q = searchQuery.toLowerCase().trim();
@@ -365,7 +373,7 @@ export default function PartnersPage() {
                   onChange={(e) => setSelectedCategory(e.target.value)}
                   className="w-full bg-tartan-card border border-tartan-gold/60 text-white font-bold text-xs rounded-xl px-4 py-2.5 pr-9 appearance-none focus:outline-none focus:ring-2 focus:ring-tartan-accent/50 shadow-md cursor-pointer hover:border-tartan-gold transition-colors"
                 >
-                  {CATEGORIES.map((cat) => (
+                  {dynamicCategories.map((cat) => (
                     <option key={cat} value={cat} className="bg-tartan-dark text-gray-100 font-semibold py-1">
                       {cat}
                     </option>
@@ -508,19 +516,39 @@ export default function PartnersPage() {
                       )}
                     </div>
 
-                    {/* Partner Name & Tagline */}
-                    <div>
-                      <h3 className="text-lg font-bold text-white font-serif group-hover:text-tartan-gold transition-colors leading-snug flex items-center justify-between">
-                        <span>{partner.name}</span>
-                        {partner.isFeatured && (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                            Featured
-                          </span>
-                        )}
-                      </h3>
-                      <p className="text-xs text-amber-300/90 font-medium mt-1 line-clamp-2">
-                        {partner.tagline}
-                      </p>
+                    {/* Uploaded Hero / Preview Banner Image */}
+                    {partner.heroImageUrl && (
+                      <div className="w-full h-44 rounded-2xl overflow-hidden border border-tartan-border/80 bg-tartan-dark shadow-inner">
+                        <img
+                          src={partner.heroImageUrl}
+                          alt={partner.name}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        />
+                      </div>
+                    )}
+
+                    {/* Partner Logo + Name & Tagline */}
+                    <div className="flex items-start gap-3">
+                      {partner.logoUrl && (
+                        <img
+                          src={partner.logoUrl}
+                          alt={`${partner.name} logo`}
+                          className="w-12 h-12 rounded-2xl object-contain bg-white p-1 border border-tartan-gold/50 shadow shrink-0"
+                        />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <h3 className="text-lg font-bold text-white font-serif group-hover:text-tartan-gold transition-colors leading-snug flex items-center justify-between gap-2">
+                          <span className="truncate">{partner.name}</span>
+                          {partner.isFeatured && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40 shrink-0">
+                              Featured
+                            </span>
+                          )}
+                        </h3>
+                        <p className="text-xs text-amber-300/90 font-medium mt-1 line-clamp-2">
+                          {partner.tagline}
+                        </p>
+                      </div>
                     </div>
 
                     {/* Description */}
