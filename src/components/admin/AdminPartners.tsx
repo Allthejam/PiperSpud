@@ -22,17 +22,21 @@ import {
   Link2,
   Gift,
   ArrowUpRight,
-  RefreshCw
+  RefreshCw,
+  Upload,
+  Loader2
 } from 'lucide-react';
+import { uploadToStorage } from '@/lib/firebase';
 
-const CATEGORIES = [
-  'All Categories',
+const PRESET_CATEGORIES = [
   'Highland Attire & Kilts',
   'Scottish Community & Apps',
   'Estate & Geospatial Tech',
   'Castles & Historic Venues',
   'Wedding Suppliers & Film'
 ] as const;
+
+const OTHER_CATEGORY_VALUE = '__other__';
 
 export const AdminPartners: React.FC = () => {
   const { partners, addPartner, updatePartner, deletePartner } = useApp();
@@ -62,6 +66,50 @@ export const AdminPartners: React.FC = () => {
   });
 
   const [tagsInput, setTagsInput] = useState('');
+  const [categorySelectValue, setCategorySelectValue] = useState<string>('Scottish Community & Apps');
+  const [customCategoryInput, setCustomCategoryInput] = useState<string>('');
+  const [isUploadingLogo, setIsUploadingLogo] = useState(false);
+  const [isUploadingHero, setIsUploadingHero] = useState(false);
+  const [uploadError, setUploadError] = useState<string>('');
+
+  // Dynamic category list for top filter bar (includes any custom categories saved on partners)
+  const filterCategories = React.useMemo(() => {
+    const set = new Set<string>(PRESET_CATEGORIES);
+    (partners || []).forEach(p => {
+      if (p?.category && p.category.trim()) set.add(p.category.trim());
+    });
+    return ['All Categories', ...Array.from(set)];
+  }, [partners]);
+
+  const handleUploadPartnerImage = async (file: File, field: 'logoUrl' | 'heroImageUrl') => {
+    setUploadError('');
+    if (!file.type.startsWith('image/')) {
+      setUploadError('Please select an image file (JPG, PNG, WebP, etc.).');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setUploadError('Image is larger than 10MB. Please pick a smaller image.');
+      return;
+    }
+
+    if (field === 'logoUrl') setIsUploadingLogo(true);
+    else setIsUploadingHero(true);
+
+    try {
+      const url = await uploadToStorage(file, 'partners');
+      if (url) {
+        setFormData(prev => ({ ...prev, [field]: url }));
+      } else {
+        setUploadError('Upload failed — please try again.');
+      }
+    } catch (err: any) {
+      console.error('Partner image upload error:', err);
+      setUploadError(err?.message || 'Failed to upload image to Firebase Storage.');
+    } finally {
+      if (field === 'logoUrl') setIsUploadingLogo(false);
+      else setIsUploadingHero(false);
+    }
+  };
 
   const filteredPartners = (partners || []).filter(partner => {
     const matchesCategory = selectedCategory === 'All Categories' || partner.category === selectedCategory;
@@ -78,6 +126,9 @@ export const AdminPartners: React.FC = () => {
 
   const handleOpenAdd = () => {
     setEditingPartner(null);
+    setUploadError('');
+    setCategorySelectValue('Scottish Community & Apps');
+    setCustomCategoryInput('');
     setFormData({
       name: '',
       tagline: '',
@@ -99,6 +150,10 @@ export const AdminPartners: React.FC = () => {
 
   const handleOpenEdit = (partner: PartnerItem) => {
     setEditingPartner(partner);
+    setUploadError('');
+    const isPreset = (PRESET_CATEGORIES as readonly string[]).includes(partner.category);
+    setCategorySelectValue(isPreset ? partner.category : OTHER_CATEGORY_VALUE);
+    setCustomCategoryInput(isPreset ? '' : partner.category);
     setFormData({
       ...partner
     });
@@ -119,6 +174,16 @@ export const AdminPartners: React.FC = () => {
       return;
     }
 
+    const finalCategory =
+      categorySelectValue === OTHER_CATEGORY_VALUE
+        ? customCategoryInput.trim()
+        : categorySelectValue;
+
+    if (!finalCategory) {
+      alert('Please enter a custom category name.');
+      return;
+    }
+
     setIsSaving(true);
 
     const parsedTags = tagsInput
@@ -129,7 +194,7 @@ export const AdminPartners: React.FC = () => {
     const payload = {
       name: formData.name,
       tagline: formData.tagline || '',
-      category: (formData.category || 'Scottish Community & Apps') as PartnerItem['category'],
+      category: finalCategory as PartnerItem['category'],
       description: formData.description || '',
       websiteUrl: formData.websiteUrl,
       logoUrl: formData.logoUrl || '',
@@ -222,7 +287,7 @@ export const AdminPartners: React.FC = () => {
             onChange={(e) => setSelectedCategory(e.target.value)}
             className="w-full md:w-auto bg-tartan-card border border-tartan-border rounded-xl px-4 py-2 text-xs text-tartan-gold font-bold focus:outline-none focus:border-tartan-accent cursor-pointer"
           >
-            {CATEGORIES.map(cat => (
+            {filterCategories.map(cat => (
               <option key={cat} value={cat} className="bg-tartan-card text-white">
                 {cat}
               </option>
@@ -404,16 +469,37 @@ export const AdminPartners: React.FC = () => {
                     Category *
                   </label>
                   <select
-                    value={formData.category || 'Scottish Community & Apps'}
-                    onChange={(e) => setFormData(prev => ({ ...prev, category: e.target.value as any }))}
+                    value={categorySelectValue}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setCategorySelectValue(val);
+                      if (val !== OTHER_CATEGORY_VALUE) {
+                        setFormData(prev => ({ ...prev, category: val as PartnerItem['category'] }));
+                      }
+                    }}
                     className="w-full bg-tartan-dark border border-tartan-border rounded-xl px-4 py-2.5 text-xs sm:text-sm text-white focus:outline-none focus:border-tartan-accent"
                   >
-                    {CATEGORIES.filter(c => c !== 'All Categories').map(cat => (
+                    {PRESET_CATEGORIES.map(cat => (
                       <option key={cat} value={cat}>
                         {cat}
                       </option>
                     ))}
+                    <option value={OTHER_CATEGORY_VALUE}>+ Other (Type Custom Category...)</option>
                   </select>
+
+                  {categorySelectValue === OTHER_CATEGORY_VALUE && (
+                    <input
+                      type="text"
+                      required
+                      value={customCategoryInput}
+                      onChange={(e) => {
+                        setCustomCategoryInput(e.target.value);
+                        setFormData(prev => ({ ...prev, category: e.target.value as PartnerItem['category'] }));
+                      }}
+                      placeholder="Type custom category (e.g. Wedding Photography, Florists)..."
+                      className="mt-2 w-full bg-tartan-dark border border-tartan-gold/70 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-white placeholder-gray-400 focus:outline-none focus:border-tartan-gold"
+                    />
+                  )}
                 </div>
               </div>
 
@@ -467,37 +553,123 @@ export const AdminPartners: React.FC = () => {
                 </div>
               </div>
 
-              {/* Logo URL & Hero Image URL */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-tartan-gold">
-                    Logo Image URL (Optional)
-                  </label>
-                  <div className="relative">
-                    <ImageIcon className="w-4 h-4 text-gray-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="url"
-                      value={formData.logoUrl || ''}
-                      onChange={(e) => setFormData(prev => ({ ...prev, logoUrl: e.target.value }))}
-                      placeholder="https://.../logo.png"
-                      className="w-full bg-tartan-dark border border-tartan-border rounded-xl pl-10 pr-4 py-2.5 text-xs sm:text-sm text-white focus:outline-none focus:border-tartan-accent"
-                    />
+              {/* Logo & Hero Image Uploads (Stored in Firebase Storage under partners/) */}
+              <div className="space-y-2">
+                {uploadError && (
+                  <div className="p-2.5 rounded-xl bg-red-950/70 border border-red-700 text-red-200 text-xs">
+                    {uploadError}
                   </div>
-                </div>
+                )}
 
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-tartan-gold">
-                    Hero / Preview Image URL (Optional)
-                  </label>
-                  <div className="relative">
-                    <ImageIcon className="w-4 h-4 text-gray-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="url"
-                      value={formData.heroImageUrl || ''}
-                      onChange={(e) => setFormData(prev => ({ ...prev, heroImageUrl: e.target.value }))}
-                      placeholder="https://.../preview.jpg"
-                      className="w-full bg-tartan-dark border border-tartan-border rounded-xl pl-10 pr-4 py-2.5 text-xs sm:text-sm text-white focus:outline-none focus:border-tartan-accent"
-                    />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {/* Logo Upload */}
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-tartan-gold">
+                      Partner Logo Image (Optional)
+                    </label>
+                    <div className="bg-tartan-dark border border-tartan-border rounded-xl p-3 space-y-2.5">
+                      {formData.logoUrl ? (
+                        <div className="flex items-center gap-3">
+                          <img
+                            src={formData.logoUrl}
+                            alt="Logo preview"
+                            className="w-12 h-12 rounded-xl object-cover bg-white border border-tartan-gold/50 shrink-0"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <p className="text-[11px] text-emerald-300 font-bold">✓ Stored in Firebase Storage</p>
+                            <button
+                              type="button"
+                              onClick={() => setFormData(prev => ({ ...prev, logoUrl: '' }))}
+                              className="text-[11px] text-red-300 hover:underline font-semibold"
+                            >
+                              Remove Logo
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-gray-400">No logo uploaded yet.</p>
+                      )}
+
+                      <label className="w-full py-2 px-3 rounded-xl bg-tartan-navy hover:bg-slate-700 text-white border border-tartan-border hover:border-tartan-gold text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition">
+                        {isUploadingLogo ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-tartan-gold" />
+                            <span>Uploading Logo...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Upload className="w-3.5 h-3.5 text-tartan-gold" />
+                            <span>{formData.logoUrl ? 'Replace Logo Image' : 'Upload Logo Image'}</span>
+                          </>
+                        )}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          disabled={isUploadingLogo}
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) handleUploadPartnerImage(f, 'logoUrl');
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* Hero / Preview Upload */}
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-tartan-gold">
+                      Hero / Preview Image (Optional)
+                    </label>
+                    <div className="bg-tartan-dark border border-tartan-border rounded-xl p-3 space-y-2.5">
+                      {formData.heroImageUrl ? (
+                        <div className="flex items-center gap-3">
+                          <img
+                            src={formData.heroImageUrl}
+                            alt="Hero preview"
+                            className="w-16 h-12 rounded-xl object-cover bg-white border border-tartan-gold/50 shrink-0"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <p className="text-[11px] text-emerald-300 font-bold">✓ Stored in Firebase Storage</p>
+                            <button
+                              type="button"
+                              onClick={() => setFormData(prev => ({ ...prev, heroImageUrl: '' }))}
+                              className="text-[11px] text-red-300 hover:underline font-semibold"
+                            >
+                              Remove Image
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-gray-400">No preview image uploaded yet.</p>
+                      )}
+
+                      <label className="w-full py-2 px-3 rounded-xl bg-tartan-navy hover:bg-slate-700 text-white border border-tartan-border hover:border-tartan-gold text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition">
+                        {isUploadingHero ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-tartan-gold" />
+                            <span>Uploading Image...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Upload className="w-3.5 h-3.5 text-tartan-gold" />
+                            <span>{formData.heroImageUrl ? 'Replace Hero Image' : 'Upload Hero Image'}</span>
+                          </>
+                        )}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          disabled={isUploadingHero}
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) handleUploadPartnerImage(f, 'heroImageUrl');
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                    </div>
                   </div>
                 </div>
               </div>

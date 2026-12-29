@@ -547,7 +547,7 @@ export interface PartnerItem {
   id: string;
   name: string;
   tagline: string;
-  category: 'Highland Attire & Kilts' | 'Scottish Community & Apps' | 'Estate & Geospatial Tech' | 'Castles & Historic Venues' | 'Wedding Suppliers & Film';
+  category: 'Highland Attire & Kilts' | 'Scottish Community & Apps' | 'Estate & Geospatial Tech' | 'Castles & Historic Venues' | 'Wedding Suppliers & Film' | (string & {});
   description: string;
   websiteUrl: string;
   logoUrl?: string;
