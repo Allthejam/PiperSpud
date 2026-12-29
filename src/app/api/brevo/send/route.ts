@@ -894,7 +894,8 @@ export async function POST(req: NextRequest) {
         type === 'inquiry_reply'
       );
 
-    if (isClientFacing && trustpilotInviteEmail) {
+    const isReceiptForTrustpilot = recipientEmail !== adminAlertEmail && (type === 'deposit_received' || type === 'balance_paid_receipt' || type === 'till_receipt');
+    if (isReceiptForTrustpilot && trustpilotInviteEmail) {
       bccList.push({
         email: trustpilotInviteEmail,
         name: 'Trustpilot Automated Invites'
@@ -920,7 +921,9 @@ export async function POST(req: NextRequest) {
         }
       ],
       subject: subject,
-      htmlContent: htmlContent
+      replyTo: { name: senderName, email: senderEmail },
+      htmlContent: htmlContent,
+      textContent: htmlContent.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|h1|h2|h3|h4|li|tr)>/gi, '\n').replace(/<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, '$2 ($1)').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/\n{3,}/g, '\n\n').trim()
     };
 
     if (bccList.length > 0) {

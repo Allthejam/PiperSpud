@@ -67,10 +67,10 @@ export const ADMIN_GUIDE_SECTIONS: GuideSection[] = [
           'Inside the approval window, you will see the calculated travel expenses. You can click "Waive Surcharge" to give free travel to friends or local clients, or "Apply Surcharge" to include it in their quote. The total fee updates automatically in real-time.',
       },
       {
-        title: 'Step 4: Double-Check Price & Holiday Rates, Then Send Brevo Approval',
+        title: 'Step 4: Double-Check Price & Holiday Rates, Then Send via Brevo OR Outlook',
         description:
-          'You can type a personalized reply right inside the "Message Client Directly" box and hit "Send Brevo Message". When ready, click "Approve & Send Brevo Invoice". A final double-check popup appears showing the Date, Venue, editable Base Package Fee (£), Deposit (£), and Final Total — plus a bright warning banner if the booking falls on a special holiday (Christmas Eve/Day, Boxing Day, Hogmanay, New Year\'s Day, Burns Night, or St Andrew\'s Day). Tick the double-check box and click "Confirm & Send Invoice".',
-        tip: 'Every action (Approval, Decline, Revert, or Price Update) is logged in the Audit Trail with a clear Admin / User / Automatic badge and the exact person who made the change.',
+          'You can type a personalized reply right inside the "Message Client Directly" box and choose either "Send via Brevo" or "Open in Outlook / Mail" (which opens your device\'s own Outlook/Mail app pre-filled to avoid spam folders). When approving a booking, the final double-check popup also lets you choose "Approve & Send (Brevo)" OR "Approve & Open in Outlook" (locks the diary, pre-fills your Outlook with the full quote & payment link, and logs it in the Audit Trail).',
+        tip: 'Every action (Approval, Decline, Revert, Outlook Draft, or Price Update) is logged in the Audit Trail with a clear Admin / User / Automatic badge.',
       },
       {
         title: 'Step 5: Confirmed Directly via Outlook / Phone? ("Confirm Externally")',

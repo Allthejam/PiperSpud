@@ -342,6 +342,102 @@ export const BookingDetailModal: React.FC<BookingDetailModalProps> = ({
     }
   };
 
+  const handleApproveAndOpenInOutlook = async () => {
+    const pricingUpdates = {
+      basePackagePrice: basePriceInput,
+      estimatedPrice: calculatedTotal,
+      depositAmount: depositAmountInput,
+      isCustomPriceSet: true,
+      travelWaived,
+      customSurcharge: Number(customSurcharge) || 0,
+      customSurchargeReason,
+      discountAmount: Number(discountAmount) || 0,
+      discountReason,
+      adminNotes: adminNotesInput,
+      status: 'approved' as const,
+      approvedAt: new Date().toISOString(),
+    };
+    await updateBooking(booking.id, pricingUpdates);
+    await addBookingAudit(
+      booking.id,
+      'Booking Approved & Opened in Outlook / Mail App',
+      undefined,
+      `Approved date ${booking.date} (£${calculatedTotal} total, £${depositAmountInput} deposit) and opened pre-filled confirmation email in device Mail / Outlook client.`,
+      'status_change',
+      'admin'
+    );
+
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://www.spudthepiper.com';
+    const payUrl = `${origin}/pay?id=${encodeURIComponent(booking.id)}`;
+    const rem = Math.max(0, calculatedTotal - depositAmountInput);
+    const subj = `Booking Approved: Spud the Piper — ${booking.eventType} (${booking.date})`;
+    const bodyLines = [
+      `Dear ${booking.clientName},`,
+      '',
+      `Great news — your booking request with Spud the Piper is officially APPROVED and pencilled into my diary!`,
+      ...(approvalNote.trim() ? ['', approvalNote.trim()] : []),
+      '',
+      'BOOKING SUMMARY:',
+      `• Event: ${booking.eventType}`,
+      `• Date: ${booking.date}`,
+      `• Time Slot: ${booking.timeSlot || 'As agreed'}`,
+      `• Venue: ${booking.venueName}${booking.venuePostcode ? ` (${booking.venuePostcode})` : ''}`,
+      `• Total Fee: £${calculatedTotal}.00`,
+      `• Deposit to Lock Date: £${depositAmountInput}.00`,
+      `• Remaining Balance (due day before event): £${rem}.00`,
+      '',
+      `To confirm and lock your date online, you can pay your deposit securely here:`,
+      payUrl,
+      '',
+      `If you prefer to pay by bank transfer (BACS) or have any questions at all, just reply directly to this email or give me a call on 07793 491367.`,
+      '',
+      'Kind regards,',
+      'Callum "Spud" Fraser',
+      'Spud the Piper • Scottish Highlands',
+      'Tel / WhatsApp: 07793 491367',
+      'https://spudthepiper.com',
+    ].join('\n');
+
+    if (typeof window !== 'undefined') {
+      try {
+        navigator.clipboard?.writeText(`Subject: ${subj}\n\n${bodyLines}`).catch(() => {});
+      } catch (e) {}
+      window.location.href = `mailto:${encodeURIComponent(booking.clientEmail || '')}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(bodyLines)}`;
+    }
+    setIsApproveModalOpen(false);
+  };
+
+  const handleOpenMessageInOutlook = async () => {
+    const subj = messageSubject.trim() || `Regarding your ${booking.eventType} booking (${booking.date}) — Spud the Piper`;
+    const bodyText = messageBody.trim();
+    if (!bodyText) return;
+
+    await addBookingAudit(
+      booking.id,
+      `Opened Email Reply in Outlook / Mail App (${booking.clientEmail})`,
+      undefined,
+      `Subject: "${subj}" • Draft opened in device email client to avoid spam filters.`,
+      'message_sent',
+      'admin'
+    );
+
+    if (typeof window !== 'undefined') {
+      window.location.href = `mailto:${encodeURIComponent(booking.clientEmail || '')}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(bodyText)}`;
+    }
+    setMessageStatusMsg('Opened pre-filled email in your Outlook / Mail app & logged in Audit Trail!');
+    setTimeout(() => setMessageStatusMsg(''), 4500);
+  };
+
+  const handleCopyBookingEmail = () => {
+    const subj = messageSubject.trim() || `Regarding your ${booking.eventType} booking (${booking.date})`;
+    const full = `To: ${booking.clientEmail}\nSubject: ${subj}\n\n${messageBody}`;
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard.writeText(full);
+      setMessageStatusMsg('Copied To, Subject & Message to clipboard — ready to paste into Outlook!');
+      setTimeout(() => setMessageStatusMsg(''), 3500);
+    }
+  };
+
   const handleConfirmApproval = async () => {
     const pricingUpdates = {
       basePackagePrice: basePriceInput,
@@ -1197,18 +1293,42 @@ export const BookingDetailModal: React.FC<BookingDetailModalProps> = ({
                   </div>
                 )}
 
-                <div className="flex items-center justify-between pt-1">
+                <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
                   <span className="text-[11px] text-gray-400">
-                    Sends to: <strong className="text-gray-200">{booking.clientEmail}</strong>
+                    To: <strong className="text-gray-200">{booking.clientEmail}</strong>
                   </span>
-                  <button
-                    type="submit"
-                    disabled={isSendingMessage || !messageBody.trim()}
-                    className="py-2.5 px-5 bg-gold-gradient text-tartan-dark font-extrabold text-xs uppercase tracking-wider rounded-xl shadow hover:brightness-110 flex items-center gap-1.5 transition active:scale-95 disabled:opacity-50"
-                  >
-                    <Send className="w-3.5 h-3.5 text-tartan-dark" />
-                    <span>{isSendingMessage ? 'Sending Email...' : 'Send Message to Client'}</span>
-                  </button>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      disabled={!messageBody.trim()}
+                      onClick={handleCopyBookingEmail}
+                      className="py-2 px-3 bg-tartan-navy hover:bg-slate-700 text-gray-200 text-xs font-bold rounded-xl border border-tartan-border flex items-center gap-1.5 transition disabled:opacity-40"
+                      title="Copy email text to paste into Outlook or any mail app"
+                    >
+                      <Copy className="w-3.5 h-3.5 text-tartan-gold" />
+                      <span>Copy</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={!messageBody.trim() || !booking.clientEmail}
+                      onClick={handleOpenMessageInOutlook}
+                      className="py-2 px-3.5 bg-sky-950/90 hover:bg-sky-900 text-sky-200 border border-sky-500/70 text-xs font-bold rounded-xl shadow flex items-center gap-1.5 transition disabled:opacity-40"
+                      title="Open this reply pre-filled in Spud's own Outlook / Mail app (avoids spam folders)"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5 text-sky-400" />
+                      <span>Open in Outlook / Mail</span>
+                    </button>
+
+                    <button
+                      type="submit"
+                      disabled={isSendingMessage || !messageBody.trim()}
+                      className="py-2.5 px-4 bg-gold-gradient text-tartan-dark font-extrabold text-xs uppercase tracking-wider rounded-xl shadow hover:brightness-110 flex items-center gap-1.5 transition active:scale-95 disabled:opacity-50"
+                    >
+                      <Send className="w-3.5 h-3.5 text-tartan-dark" />
+                      <span>{isSendingMessage ? 'Sending...' : 'Send via Brevo'}</span>
+                    </button>
+                  </div>
                 </div>
               </form>
 
@@ -1605,21 +1725,31 @@ export const BookingDetailModal: React.FC<BookingDetailModalProps> = ({
               </span>
             </label>
 
-            <div className="flex items-center gap-3 pt-1">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-1">
               <button
                 type="button"
                 onClick={() => setIsApproveModalOpen(false)}
-                className="flex-1 py-2.5 bg-tartan-navy hover:bg-slate-700 text-gray-300 text-xs font-semibold rounded-xl border border-tartan-border"
+                className="py-2.5 px-4 bg-tartan-navy hover:bg-slate-700 text-gray-300 text-xs font-semibold rounded-xl border border-tartan-border"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 disabled={!approvalPriceVerified}
-                onClick={handleConfirmApproval}
-                className="flex-1 py-2.5 bg-gold-gradient text-tartan-dark font-extrabold text-xs uppercase tracking-wider rounded-xl shadow hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed transition"
+                onClick={handleApproveAndOpenInOutlook}
+                className="flex-1 py-2.5 px-3 bg-sky-950/90 hover:bg-sky-900 text-sky-200 border border-sky-500/70 font-extrabold text-xs rounded-xl shadow flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed transition"
+                title="Approve booking in diary and open pre-filled email in Spud's Outlook / Mail app"
               >
-                Confirm &amp; Send Invoice
+                <ExternalLink className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                <span>Approve &amp; Open in Outlook</span>
+              </button>
+              <button
+                type="button"
+                disabled={!approvalPriceVerified}
+                onClick={handleConfirmApproval}
+                className="flex-1 py-2.5 px-3 bg-gold-gradient text-tartan-dark font-extrabold text-xs uppercase tracking-wider rounded-xl shadow hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed transition"
+              >
+                Approve &amp; Send (Brevo)
               </button>
             </div>
           </div>

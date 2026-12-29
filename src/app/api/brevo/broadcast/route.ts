@@ -84,11 +84,33 @@ ${campaign.bodyContent}
       </div>
     `;
 
+    const generatePlainText = (contactName: string, recipientEmail: string) => {
+      const lines = [
+        'Spud The Piper — Traditional Highland Bagpiper, Scotland',
+        '',
+        campaign.heading || '',
+        '',
+        `Dear ${contactName},`,
+        '',
+        campaign.bodyContent || '',
+      ];
+      if (campaign.ctaUrl && campaign.ctaText) {
+        lines.push('', `${campaign.ctaText}: ${campaign.ctaUrl}`);
+      }
+      lines.push(
+        '',
+        'Spud The Piper • Aviemore, Highlands, Scotland • https://spudthepiper.com',
+        `Unsubscribe: ${origin}/unsubscribe?email=${encodeURIComponent(recipientEmail)}`
+      );
+      return lines.join('\n');
+    };
+
     // Send to recipients in batches or loop
     const results = [];
     for (const recipient of recipients) {
       if (!recipient.email) continue;
       try {
+        const contactName = recipient.name || 'Valued Client';
         const brevoRes = await fetch('https://api.brevo.com/v3/smtp/email', {
           method: 'POST',
           headers: {
@@ -101,14 +123,19 @@ ${campaign.bodyContent}
               name: senderName,
               email: senderEmail
             },
+            replyTo: {
+              name: senderName,
+              email: senderEmail
+            },
             to: [
               {
                 email: recipient.email,
-                name: recipient.name || 'Valued Client'
+                name: contactName
               }
             ],
             subject: campaign.subject,
-            htmlContent: generateHtml(recipient.name || 'Valued Client', recipient.email)
+            htmlContent: generateHtml(contactName, recipient.email),
+            textContent: generatePlainText(contactName, recipient.email)
           })
         });
         const resData = await brevoRes.json();
